@@ -1,0 +1,28 @@
+# Secrets (API keys, database passwords)
+.env
+.env.*
+!.env.example
+
+# Real household data: never in the public repo
+data/private/
+backups/
+receipts/
+*.xlsx
+*.parquet
+*.duckdb
+
+# Python
+__pycache__/
+.venv/
+
+# Node tooling
+node_modules/
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Editor / OS clutter
+.vscode/
+*.swp
+.DS_Store
