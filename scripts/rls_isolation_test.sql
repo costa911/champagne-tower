@@ -3,10 +3,10 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 9 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 12 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
--- fake users, households, pots and spends are never saved.
+-- fake users, households, pots, shops and spends are never saved.
 -- =====================================================================
 
 begin;
@@ -24,11 +24,13 @@ declare
     house_b uuid := gen_random_uuid();
     pot_a   uuid := gen_random_uuid();
     pot_b   uuid := gen_random_uuid();
+    shop_a  uuid := gen_random_uuid();
+    shop_b  uuid := gen_random_uuid();
     n       int;
     got     text;
     failed  text;
 begin
-    -- SETUP (as admin): two users, two households, one pot each
+    -- SETUP (as admin): two users, two households, one pot and one shop each
     insert into auth.users (id, email) values
         (user_a, 'rls-test-a-' || user_a || '@example.com'),
         (user_b, 'rls-test-b-' || user_b || '@example.com');
@@ -38,6 +40,8 @@ begin
         (house_a, user_a, 'Tester A'), (house_b, user_b, 'Tester B');
     insert into public.pots (id, household_id, name) values
         (pot_a, house_a, 'A groceries'), (pot_b, house_b, 'B groceries');
+    insert into public.shops (id, household_id, name) values
+        (shop_a, house_a, 'A shop'), (shop_b, house_b, 'B shop');
 
     -- BECOME TESTER A
     perform set_config('request.jwt.claims',
@@ -98,7 +102,39 @@ begin
     end;
     insert into test_results values (8, 'A edits an existing entry', 'blocked by grants', got, null);
 
-    -- 9: STRANGER. Not logged in at all.
+    -- 10: CONTROL for the shop checks. Own spend at own shop must work.
+    begin
+        insert into public.entries (household_id, pot_id, entry_type, amount,
+                                    effective_date, idempotency_key, created_by, shop_id)
+        values (house_a, pot_a, 'spend', -10, current_date, gen_random_uuid()::text, user_a, shop_a);
+        got := 'allowed';
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (10, 'A logs a spend at own shop', 'allowed', got, null);
+
+    -- 11: ATTACK. Own pot, but pointing at B's shop.
+    begin
+        insert into public.entries (household_id, pot_id, entry_type, amount,
+                                    effective_date, idempotency_key, created_by, shop_id)
+        values (house_a, pot_a, 'spend', -10, current_date, gen_random_uuid()::text, user_a, shop_b);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%row-level security%' then 'blocked by RLS' else sqlerrm end;
+    end;
+    insert into test_results values (11, 'A logs a spend at B''s shop', 'blocked by RLS', got, null);
+
+    -- 12: NONSENSE. A payday pour has no shop.
+    begin
+        insert into public.entries (household_id, pot_id, entry_type, amount,
+                                    effective_date, idempotency_key, created_by, shop_id)
+        values (house_a, pot_a, 'pour', 100, current_date, gen_random_uuid()::text, user_a, shop_a);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%entries_shop_manual_only%' then 'blocked by rule' else sqlerrm end;
+    end;
+    insert into test_results values (12, 'A puts a shop on a payday pour', 'blocked by rule', got, null);
+
+    -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
     begin
