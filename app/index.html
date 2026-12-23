@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FBF7EC">
+<title>Champagne Tower</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Limelight&display=swap">
+<style>
+:root{--ivory:#FBF7EC;--ink:#1A1714;--gold:#D9B353;--line:#C9A24B;--red:#9B1C1C}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--ivory);color:var(--ink);font-family:Inter,sans-serif}
+.frame{max-width:430px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:16px;display:flex}
+.outer{flex:1;border:1px solid var(--line);padding:5px;display:flex}
+main{flex:1;min-width:0;border:1px solid var(--line);padding:22px 26px 28px;display:flex;flex-direction:column;justify-content:space-between;gap:24px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:14px}
+.brand svg{width:100%;max-width:280px;height:auto}
+h1,h2{margin:0;font-family:Limelight,serif;font-weight:400;text-align:center;line-height:1.08}
+h1{font-size:42px} h2{font-size:28px}
+.rule{display:flex;align-items:center;gap:10px}
+.rule i{width:64px;height:1px;background:var(--line)}
+.rule b{width:9px;height:9px;background:var(--line);transform:rotate(45deg)}
+form,.panel{display:flex;flex-direction:column;gap:18px}
+.field{display:flex;flex-direction:column;gap:7px}
+label{font-size:14px;font-weight:500}
+input{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
+button{height:54px;border:0;border-radius:0;background:var(--gold);color:var(--ink);font:600 17px Inter,sans-serif;cursor:pointer}
+button.quiet{background:transparent;border:1px solid var(--ink)}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.message{margin:0;padding:10px 12px;border-left:3px solid var(--red);background:#fff;color:var(--red);font-size:15px;line-height:1.4}
+.panel p{margin:0;text-align:center;font-size:16px;line-height:1.5}
+@keyframes pour{from{stroke-dashoffset:20}to{stroke-dashoffset:0}}
+.flow{animation:pour .9s linear infinite}
+@media (prefers-reduced-motion:reduce){.flow{animation:none}}
+</style>
+</head>
+<body>
+<div class="frame"><div class="outer"><main>
+
+<div class="brand">
+<svg role="img" aria-label="Champagne poured into the top glass of a tower, overflowing into the glasses below" width="280" height="307" viewBox="0 -18 290 318" fill="none">
+<g fill="#E3BE62"><path transform="translate(145 72)" d="M-28 0C-27 15 -15 21 0 21C15 21 27 15 28 0Z"/><path transform="translate(114 128)" d="M-28 0C-27 15 -15 21 0 21C15 21 27 15 28 0Z"/><path transform="translate(176 128)" d="M-28 0C-27 15 -15 21 0 21C15 21 27 15 28 0Z"/><path transform="translate(83 184)" d="M-28 0C-27 15 -15 21 0 21C15 21 27 15 28 0Z"/><path transform="translate(145 184)" d="M-28 0C-27 15 -15 21 0 21C15 21 27 15 28 0Z"/><path transform="translate(207 184)" d="M-28 0C-27 15 -15 21 0 21C15 21 27 15 28 0Z"/><path transform="translate(52 240)" d="M-25 9C-21 17 -12 21 0 21C12 21 21 17 25 9Z"/><path transform="translate(114 240)" d="M-25 9C-21 17 -12 21 0 21C12 21 21 17 25 9Z"/><path transform="translate(176 240)" d="M-25 9C-21 17 -12 21 0 21C12 21 21 17 25 9Z"/><path transform="translate(238 240)" d="M-25 9C-21 17 -12 21 0 21C12 21 21 17 25 9Z"/></g>
+<g stroke="#1A1714" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(145 72)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(114 128)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(176 128)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(83 184)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(145 184)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(207 184)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(52 240)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(114 240)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(176 240)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/><path transform="translate(238 240)" d="M-28 0H28C27 15 15 21 0 21C-15 21 -27 15 -28 0ZM0 21V53M-12 54H12"/></g>
+<g stroke="#D9A93A" stroke-width="4" stroke-linecap="round"><path transform="translate(145 72)" d="M20 -1C28 -4 31 2 31 10V60"/><path transform="translate(145 72)" d="M-20 -1C-28 -4 -31 2 -31 10V60"/><path transform="translate(114 128)" d="M20 -1C28 -4 31 2 31 10V60"/><path transform="translate(114 128)" d="M-20 -1C-28 -4 -31 2 -31 10V60"/><path transform="translate(176 128)" d="M20 -1C28 -4 31 2 31 10V60"/><path transform="translate(176 128)" d="M-20 -1C-28 -4 -31 2 -31 10V60"/><path transform="translate(83 184)" d="M20 -1C28 -4 31 2 31 10V68"/><path transform="translate(83 184)" d="M-20 -1C-28 -4 -31 2 -31 10V68"/><path transform="translate(145 184)" d="M20 -1C28 -4 31 2 31 10V68"/><path transform="translate(145 184)" d="M-20 -1C-28 -4 -31 2 -31 10V68"/><path transform="translate(207 184)" d="M20 -1C28 -4 31 2 31 10V68"/><path transform="translate(207 184)" d="M-20 -1C-28 -4 -31 2 -31 10V68"/><path d="M151 42C146 45 145 50 145 58V76"/></g>
+<g class="flow" stroke="#FFF6D8" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 13"><path transform="translate(145 72)" d="M20 -1C28 -4 31 2 31 10V60"/><path transform="translate(145 72)" d="M-20 -1C-28 -4 -31 2 -31 10V60"/><path transform="translate(114 128)" d="M20 -1C28 -4 31 2 31 10V60"/><path transform="translate(114 128)" d="M-20 -1C-28 -4 -31 2 -31 10V60"/><path transform="translate(176 128)" d="M20 -1C28 -4 31 2 31 10V60"/><path transform="translate(176 128)" d="M-20 -1C-28 -4 -31 2 -31 10V60"/><path transform="translate(83 184)" d="M20 -1C28 -4 31 2 31 10V68"/><path transform="translate(83 184)" d="M-20 -1C-28 -4 -31 2 -31 10V68"/><path transform="translate(145 184)" d="M20 -1C28 -4 31 2 31 10V68"/><path transform="translate(145 184)" d="M-20 -1C-28 -4 -31 2 -31 10V68"/><path transform="translate(207 184)" d="M20 -1C28 -4 31 2 31 10V68"/><path transform="translate(207 184)" d="M-20 -1C-28 -4 -31 2 -31 10V68"/><path d="M151 42C146 45 145 50 145 58V76"/></g>
+<g transform="translate(152 40) rotate(-115)"><path d="M-5 0H5V28C5 38 15 40 15 54V94H-15V54C-15 40 -5 38 -5 28Z" fill="#1A1714"/><path d="M-5 5H5V24H-5Z" fill="#D9B353"/><path d="M-15 62H15V82H-15Z" fill="#D9B353"/></g>
+</svg>
+<h1>Champagne<br>Tower</h1>
+<div class="rule" aria-hidden="true"><i></i><b></b><i></i></div>
+</div>
+
+<div>
+<p id="message" class="message" role="alert" hidden style="margin-bottom:18px"></p>
+
+<!-- Logged out -->
+<form id="login" hidden>
+  <div class="field">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required>
+  </div>
+  <div class="field">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+  </div>
+  <button id="login-button" type="submit">Log in</button>
+</form>
+
+<!-- Logged in (the pots screen replaces this in ticket #15) -->
+<section id="home" class="panel" hidden>
+  <h2 id="welcome"></h2>
+  <p id="summary"></p>
+  <button id="logout" class="quiet" type="button">Log out</button>
+</section>
+</div>
+
+</main></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"
+        crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
