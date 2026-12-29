@@ -3,10 +3,10 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 12 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 17 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
--- fake users, households, pots, shops and spends are never saved.
+-- fake users, households, drawers, pots, shops and spends are never saved.
 -- =====================================================================
 
 begin;
@@ -26,6 +26,9 @@ declare
     pot_b   uuid := gen_random_uuid();
     shop_a  uuid := gen_random_uuid();
     shop_b  uuid := gen_random_uuid();
+    draw_a  uuid := gen_random_uuid();
+    draw_b  uuid := gen_random_uuid();
+    pot_new uuid := gen_random_uuid();
     n       int;
     got     text;
     failed  text;
@@ -42,6 +45,8 @@ begin
         (pot_a, house_a, 'A groceries'), (pot_b, house_b, 'B groceries');
     insert into public.shops (id, household_id, name) values
         (shop_a, house_a, 'A shop'), (shop_b, house_b, 'B shop');
+    insert into public.drawers (id, household_id, name) values
+        (draw_a, house_a, 'A drawer'), (draw_b, house_b, 'B drawer');
 
     -- BECOME TESTER A
     perform set_config('request.jwt.claims',
@@ -133,6 +138,47 @@ begin
         got := case when sqlerrm like '%entries_shop_manual_only%' then 'blocked by rule' else sqlerrm end;
     end;
     insert into test_results values (12, 'A puts a shop on a payday pour', 'blocked by rule', got, null);
+
+    -- 13: SPY on drawers and their totals.
+    select (select count(*) from public.drawers where household_id <> house_a)
+         + (select count(*) from public.drawer_balances where household_id <> house_a) into n;
+    insert into test_results values (13, 'A sees no other drawers', '0', n::text, null);
+
+    -- 14: CONTROL. A new pot in A's own drawer must work.
+    begin
+        insert into public.pots (id, household_id, name, drawer_id)
+        values (pot_new, house_a, 'A chess', draw_a);
+        got := 'allowed';
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (14, 'A adds a pot to own drawer', 'allowed', got, null);
+
+    -- 15: ATTACK. A's pot in B's drawer.
+    begin
+        update public.pots set drawer_id = draw_b where id = pot_a;
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%pots_drawer_same_household%' then 'blocked by rule' else sqlerrm end;
+    end;
+    insert into test_results values (15, 'A puts a pot in B''s drawer', 'blocked by rule', got, null);
+
+    -- 16: LOST MONEY. pot_a is not at zero after tests 5 and 10.
+    begin
+        update public.pots set retired_at = now() where id = pot_a;
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%before retiring%' then 'blocked by rule' else sqlerrm end;
+    end;
+    insert into test_results values (16, 'A retires a pot that is not empty', 'blocked by rule', got, null);
+
+    -- 17: CONTROL. Retiring an empty pot must work.
+    begin
+        update public.pots set retired_at = now() where id = pot_new;
+        get diagnostics n = row_count;
+        got := case when n = 1 then 'allowed' else 'no row changed' end;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (17, 'A retires an empty pot', 'allowed', got, null);
 
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
