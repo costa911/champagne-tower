@@ -1,13 +1,12 @@
 // Champagne Tower: the pots screen.
-// Reads drawers, pots and live balances, then draws them. It never writes.
+// Reads drawers, pots and live balances, then draws them.
+// The only thing it changes is targets.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
 
-  // The glasses at the top. Use a drawer name or a pot name.
-  const FAVOURITES = ["Kids", "Emergency", "Medical", "Holidays"];
-
   let openDrawer = null; // which drawer is open
+  let editing = false;   // true while the target form is open
   let latest = 0;        // so a slow, old answer can't overwrite a newer one
 
   const eur = (n) => (n < 0 ? "−€" : "€") +
@@ -32,9 +31,9 @@
   // RLS filters every one of these to your own household.
   async function fetchDrawers(db) {
     const answers = await Promise.all([
-      db.from("drawers").select("id, name, shares_balance").order("sort_order"),
+      db.from("drawers").select("id, name, shares_balance, target_amount").order("sort_order"),
       db.from("pots")
-        .select("id, name, drawer_id, pot_settings(monthly_need, cap_amount)")
+        .select("id, name, drawer_id, target_amount, pot_settings(monthly_need, cap_amount)")
         .eq("held_in", "savings")               // liquid and outside money isn't tracked here
         .is("retired_at", null)
         .is("pot_settings.valid_to", null),     // current settings only
@@ -48,7 +47,9 @@
     const all = pots.map((p) => {
       const now = p.pot_settings[0] || {};
       return {
+        id: p.id,
         name: p.name,
+        target: p.target_amount == null ? null : Number(p.target_amount),
         drawer: p.drawer_id,
         balance: balanceOf.get(p.id) || 0,
         need: Number(now.monthly_need || 0),
@@ -57,12 +58,14 @@
     });
 
     const list = drawers.map((d) => ({
+      id: d.id,
       name: d.name,
+      target: d.target_amount == null ? null : Number(d.target_amount),
       shared: d.shares_balance,
       pots: all.filter((p) => p.drawer === d.id)
     }));
     const loose = all.filter((p) => !p.drawer); // a pot nobody has filed yet still counts
-    if (loose.length) list.push({ name: "Not in a drawer", shared: false, pots: loose });
+    if (loose.length) list.push({ id: null, name: "Not in a drawer", target: null, shared: false, pots: loose });
 
     for (const d of list) {
       d.balance = sum(d.pots, (p) => p.balance);
@@ -75,26 +78,33 @@
   }
 
   // ---- 2. Draw ----------------------------------------------------------
-  // A glass is full at its ceiling or, with no ceiling, at one month's need.
-  function glass(item) {
-    const size = item.cap || item.need;
-    const level = size ? Math.max(0, Math.min(1, item.balance / size)) : (item.balance > 0 ? 1 : 0);
+  const percent = (item) => Math.round(100 * item.balance / item.target);
+
+  // One glass per drawer. Full = target reached. No target = drawn full if it holds money.
+  function glass(d, onTap) {
+    const level = d.target ? Math.max(0, Math.min(1, d.balance / d.target)) : (d.balance > 0 ? 1 : 0);
     const h = 34 * level;
-    const picture = el("div");
+    const picture = el("span");
     picture.innerHTML = // numbers only, so safe as HTML
-      `<svg aria-hidden="true" width="84" height="66" viewBox="0 0 84 66" fill="none">
+      `<svg aria-hidden="true" width="70" height="55" viewBox="0 0 84 66" fill="none">
         <rect x="0" y="${38 - h}" width="84" height="${h}" fill="#E3BE62"/>
         <path d="M0 0H84V66H0ZM6 4C7 28 22 38 42 38C62 38 77 28 78 4Z" fill="#FFF" fill-rule="evenodd"/>
         <path d="M6 4H78C77 28 62 38 42 38C22 38 7 28 6 4ZM42 38V61M25 63H59" stroke="#1A1714" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
-    const goal = item.cap ? "of " + short(item.cap) : item.need ? short(item.need) + " a month" : "";
-    return el("div", "glass", picture, el("span", "", item.name),
-      el("b", "money", eur(item.balance)), el("span", "small", goal));
+    const button = el("button", "glass", picture, el("span", "label", d.name),
+      el("b", "money", eur(d.balance)),
+      el("span", "small", d.target ? percent(d) + "% of " + short(d.target) : "No target"));
+    button.type = "button";
+    button.addEventListener("click", onTap);
+    return button;
   }
 
   function potRow(p) {
     const name = el("span", "", p.name);
-    if (p.cap) name.append(" ", el("span", "small", "of " + short(p.cap)));
+    const notes = [];
+    if (p.target) notes.push("target " + short(p.target));
+    if (p.cap) notes.push("stops at " + short(p.cap));
+    if (notes.length) name.append(" ", el("span", "small", notes.join(", ")));
     return el("div", "row", name, el("span", "money", eur(p.balance)));
   }
 
@@ -106,7 +116,60 @@
     return el("div", "row", el("span", "", p.name), el("span", "money small", facts.join(" · ")));
   }
 
-  function drawerBlock(d, redraw) {
+  // ---- Changing targets ---------------------------------------------------
+  function targetField(item, label) {
+    const input = el("input");
+    input.type = "number";
+    input.min = "1";
+    input.step = "0.01";
+    input.inputMode = "decimal";
+    input.placeholder = "No target";
+    if (item.target) input.value = item.target;
+    return { item, input, field: el("label", "row edit", el("span", "", label), input) };
+  }
+
+  async function save(db, table, item, target) {
+    const { data, error } = await db.from(table)
+      .update({ target_amount: target }).eq("id", item.id).select("id");
+    if (error) throw error;
+    if (data.length !== 1) throw new Error("No row was changed for " + item.name);
+  }
+
+  function targetForm(db, d, redraw) {
+    const whole = targetField(d, "Whole drawer");
+    const each = d.shared ? [] : d.pots.map((p) => targetField(p, p.name));
+    const problem = el("p", "message");
+    problem.setAttribute("role", "alert");
+    problem.hidden = true;
+    const saveButton = el("button", "", "Save targets");
+    const cancel = el("button", "quiet", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { editing = false; redraw(d.name); });
+
+    const form = el("form", "inside", el("p", "small", "Leave a box empty for no target."),
+      whole.field, ...each.map((x) => x.field), problem, el("div", "buttons", saveButton, cancel));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      saveButton.disabled = true;
+      problem.hidden = true;
+      const changes = [[whole, "drawers"], ...each.map((x) => [x, "pots"])]
+        .map(([x, table]) => ({ table, item: x.item, to: x.input.value === "" ? null : Number(x.input.value) }))
+        .filter((c) => c.to !== c.item.target);
+      try {
+        await Promise.all(changes.map((c) => save(db, c.table, c.item, c.to)));
+        editing = false;
+        await load(db);
+      } catch (error) {
+        console.error(error);
+        problem.textContent = "Couldn't save. Check your internet and try again.";
+        problem.hidden = false;
+        saveButton.disabled = false;
+      }
+    });
+    return form;
+  }
+
+  function drawerBlock(db, d, redraw) {
     const open = openDrawer === d.name;
     const sign = el("span", "sign", open ? "−" : "+");
     sign.setAttribute("aria-hidden", "true");
@@ -115,53 +178,72 @@
     button.setAttribute("aria-expanded", String(open));
     button.addEventListener("click", () => {
       openDrawer = open ? null : d.name;
+      editing = false;
       redraw(d.name);
     });
 
     const block = el("div", "drawer", button);
-    if (open) {
+    if (open && editing) {
+      block.append(targetForm(db, d, redraw));
+    } else if (open) {
       const inside = el("div", "inside");
-      if (d.shared) {
-        inside.append(el("p", "small", "One shared balance" + (d.cap ? ", up to " + short(d.cap) : "")));
-        inside.append(...d.pots.filter((p) => !p.name.endsWith(" fund")).map(sharedRow));
-      } else {
-        inside.append(...d.pots.map(potRow));
+      const facts = [d.target ? percent(d) + "% of " + short(d.target) + " target" : "No target"];
+      if (d.shared) facts.push("one shared balance");
+      const line = el("div", "row middle", el("span", "small", facts.join(" · ")));
+      if (d.id) {
+        const change = el("button", "link", d.shared ? "Edit target" : "Edit targets");
+        change.type = "button";
+        change.addEventListener("click", () => {
+          editing = true;
+          redraw();
+          document.querySelector("#drawers form input").focus();
+        });
+        line.append(change);
       }
+      inside.append(line);
+      if (d.shared) inside.append(...d.pots.filter((p) => !p.name.endsWith(" fund")).map(sharedRow));
+      else inside.append(...d.pots.map(potRow));
       block.append(inside);
     }
     return block;
   }
 
-  function draw(drawers) {
+  function draw(db, drawers) {
     $("total").textContent = eur(sum(drawers, (d) => d.balance));
 
-    const everything = [...drawers, ...drawers.filter((d) => !d.shared).flatMap((d) => d.pots)];
-    const favourites = FAVOURITES.map((n) => everything.find((x) => x.name === n)).filter(Boolean);
-    $("favourites").replaceChildren(...favourites.map(glass));
-    $("favourites-section").hidden = !favourites.length;
-
     const redraw = (focusOn) => {
-      const blocks = drawers.map((d) => drawerBlock(d, redraw));
+      const blocks = drawers.map((d) => drawerBlock(db, d, redraw));
       $("drawers").replaceChildren(...blocks);
       const i = drawers.findIndex((d) => d.name === focusOn);
-      if (i >= 0) blocks[i].querySelector("button").focus();
+      if (i >= 0) blocks[i].querySelector("button").focus({ preventScroll: true });
+      return blocks[i];
     };
     redraw();
     $("drawers-section").hidden = !drawers.length;
+
+    // Tap a glass: open its drawer and bring it into view.
+    $("glasses").replaceChildren(...drawers.map((d) => glass(d, () => {
+      openDrawer = d.name;
+      editing = false;
+      redraw(d.name).scrollIntoView({ block: "start" });
+    })));
+    $("glasses-section").hidden = !drawers.length;
   }
 
   // ---- 3. What app.js uses ----------------------------------------------
   function clear() {
     latest += 1;
     openDrawer = null;
+    editing = false;
     $("total").textContent = "…";
-    $("favourites").replaceChildren();
+    $("glasses").replaceChildren();
     $("drawers").replaceChildren();
-    $("favourites-section").hidden = $("drawers-section").hidden = true;
+    $("glasses-section").hidden = $("drawers-section").hidden = true;
     message("");
   }
 
   async function load(db) {
+    if (editing) return; // don't wipe a half-typed target
     const mine = (latest += 1);
     const month = new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" });
     document.querySelectorAll("[data-month]").forEach((e) => { e.textContent = month; });
@@ -169,7 +251,7 @@
       const drawers = await fetchDrawers(db);
       if (mine !== latest) return;
       message(drawers.length ? "" : "No pots yet for this login.");
-      draw(drawers);
+      draw(db, drawers);
     } catch (error) {
       if (mine !== latest) return;
       console.error(error);

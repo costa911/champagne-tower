@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 17 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 19 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -179,6 +179,24 @@ begin
     exception when others then got := sqlerrm;
     end;
     insert into test_results values (17, 'A retires an empty pot', 'allowed', got, null);
+
+    -- 18: CONTROL. A changes the target on A's own drawer.
+    begin
+        update public.drawers set target_amount = 500 where id = draw_a;
+        get diagnostics n = row_count;
+        got := n || ' changed';
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (18, 'A edits own target', '1 changed', got, null);
+
+    -- 19: ATTACK. A tries B's drawer. RLS hides the row, so nothing changes.
+    begin
+        update public.drawers set target_amount = 1 where id = draw_b;
+        get diagnostics n = row_count;
+        got := n || ' changed';
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (19, 'A edits B''s target', '0 changed', got, null);
 
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
