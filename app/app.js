@@ -1,4 +1,5 @@
 // Champagne Tower: login, logout, and which screen to show.
+// The pots screen itself is drawn by pots.js.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -10,11 +11,18 @@
 
   // ---- Start-up checks -------------------------------------------------
   const { url, key } = window.CONFIG || {};
+  function show(id) {
+    for (const s of ["login-screen", "pots", "menu"]) $(s).hidden = s !== id;
+    window.scrollTo(0, 0);
+  }
+
   if (!window.supabase) {
+    show("login-screen");
     showMessage("Couldn't load the app. Check your internet and refresh.");
     return;
   }
   if (!key || !key.startsWith("sb_publishable_")) {
+    show("login-screen");
     showMessage("Setup: config.js needs the publishable key (starts with sb_publishable_).");
     return;
   }
@@ -29,38 +37,9 @@
   }
 
   // ---- Screens ---------------------------------------------------------
-  function showLogin() {
-    $("home").hidden = true;
-    $("login").hidden = false;
-  }
-
-  async function showHome(user) {
-    // RLS filters these: you only ever get your own household's rows.
-    const [member, pots] = await Promise.all([
-      db.from("household_members")
-        .select("display_name, households(name)")
-        .eq("user_id", user.id)
-        .maybeSingle(),
-      db.from("pots").select("id", { count: "exact", head: true })
-    ]);
-
-    $("login").hidden = true;
-    $("home").hidden = false;
-
-    if (member.error || pots.error) {
-      $("welcome").textContent = "Logged in";
-      $("summary").textContent = "";
-      showMessage("Logged in, but couldn't load your household. Refresh to try again.");
-      return;
-    }
-    if (!member.data) {
-      $("welcome").textContent = "Logged in";
-      $("summary").textContent = "This login isn't in a household yet.";
-      return;
-    }
-    $("welcome").textContent = "Welcome, " + member.data.display_name;
-    $("summary").textContent =
-      member.data.households.name + " · " + pots.count + (pots.count === 1 ? " pot" : " pots");
+  function showPots() {
+    show("pots");
+    return window.Pots.load(db);
   }
 
   // ---- Buttons ---------------------------------------------------------
@@ -79,7 +58,7 @@
     if (error) {
       showMessage(explain(error));
     } else {
-      await showHome(data.user);
+      showPots();
     }
     $("login-button").disabled = false;
     $("login-button").textContent = "Log in";
@@ -87,13 +66,23 @@
 
   $("logout").addEventListener("click", async () => {
     await db.auth.signOut({ scope: "local" }); // this device only
+    window.Pots.clear(); // leave no figures behind on a shared device
     showMessage("");
-    showLogin();
+    show("login-screen");
+  });
+
+  $("open-menu").addEventListener("click", () => { show("menu"); $("close-menu").focus(); });
+  $("close-menu").addEventListener("click", () => { show("pots"); $("open-menu").focus(); });
+  $("menu-pots").addEventListener("click", showPots);
+
+  // Coming back to the app? Fetch fresh balances: someone else may have spent.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !$("pots").hidden) window.Pots.load(db);
   });
 
   // ---- On opening: still logged in from last time? ---------------------
   db.auth.getSession().then(({ data }) => {
-    if (data.session) showHome(data.session.user);
-    else showLogin();
+    if (data.session) showPots();
+    else show("login-screen");
   });
 })();
