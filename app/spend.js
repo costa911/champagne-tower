@@ -1,4 +1,5 @@
-// Champagne Tower: log a spend, or change one that's already logged.
+// Champagne Tower: log money out of a pot (a spend) or into it (income),
+// or change one that's already logged.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -11,7 +12,7 @@
   };
 
   let db = null, done = null;
-  let old = null;        // the spend being changed, or null for a new one
+  let old = null;        // the entry being changed, or null for a new one
   let key = "";          // made once per form, so a double tap can't log twice
   let options = new Map(); // pot id -> { name, balance } (the drawer's, if it's shared)
 
@@ -20,13 +21,24 @@
     $("spend-message").hidden = !text;
   }
 
+  const kind = () => $("spend-form").elements.kind.value; // "spend" or "income"
+  const signed = (type, amount) => (type === "income" ? 1 : -1) * Number(amount);
+
+  function showKind() {
+    const income = kind() === "income";
+    $("spend-title").textContent = old ? "Change an entry" : income ? "Add income" : "Log a spend";
+    $("shop-field").hidden = income; // income has no shop
+    showAfter();
+  }
+
   // onSaved(true) after saving, so app.js knows where to go next
-  async function open(client, spend, onSaved) {
-    db = client; done = onSaved; old = spend || null;
+  async function open(client, entry, startKind, onSaved) {
+    db = client; done = onSaved; old = entry || null;
     key = "spend-" + crypto.randomUUID();
     message("");
     $("spend-form").reset();
-    $("spend-title").textContent = old ? "Change a spend" : "Log a spend";
+    $("spend-form").elements.kind.value = old ? old.kind : startKind;
+    showKind();
     $("spend-button").textContent = old ? "Save change" : "Save";
     $("spend-date").value = old ? old.happened_on : today();
     $("spend-date").max = today();
@@ -42,11 +54,12 @@
     try {
       const [drawers, shops] = await Promise.all([
         window.Pots.fetchDrawers(db),
-        db.from("shops").select("name").order("name")
+        db.from("history").select("shop_name").not("shop_name", "is", null).is("removed_at", null)
+          .order("created_at", { ascending: false }).limit(500) // only shops still in use
       ]);
       if (shops.error) throw shops.error;
       fillPots(drawers);
-      $("shop-list").replaceChildren(...shops.data.map((s) => new Option(s.name)));
+      $("shop-list").replaceChildren(...[...new Set(shops.data.map((s) => s.shop_name))].sort().map((name) => new Option(name)));
       $("spend-button").disabled = false;
       showAfter();
     } catch (error) {
@@ -84,13 +97,14 @@
     const line = $("spend-after");
     if (!pot || !(amount > 0)) { line.textContent = ""; return; }
     const from = options.get(old && old.pot_id);
-    const start = pot.balance + (from && from.group === pot.group ? Number(old.amount) : 0);
-    const left = Math.round((start - amount) * 100) / 100;
+    const start = pot.balance + (from && from.group === pot.group ? -signed(old.kind, old.amount) : 0);
+    const left = Math.round((start + signed(kind(), amount)) * 100) / 100;
     line.textContent = pot.name + ": " + eur(start) + " → " + eur(left) +
-      (left < 0 ? ". That's more than it holds; you can still save it." : "");
+      (left < 0 && kind() === "spend" ? ". That's more than it holds; you can still save it." : "");
     line.classList.toggle("over", left < 0);
   }
 
+  document.querySelectorAll(".kind input").forEach((r) => r.addEventListener("change", showKind));
   $("spend-pot").addEventListener("change", showAfter);
   $("spend-amount").addEventListener("input", showAfter);
 
@@ -107,14 +121,14 @@
         p_household_id: home.data.id, p_pot_id: $("spend-pot").value,
         p_amount: Math.round(Number($("spend-amount").value) * 100) / 100,
         p_date: $("spend-date").value, p_shop: $("spend-shop").value, p_note: $("spend-note").value,
-        p_key: key, p_replaces: old ? old.id : null
+        p_key: key, p_replaces: old ? old.id : null, p_kind: kind()
       });
       if (error) throw error;
       done(true);
     } catch (error) {
       console.error(error);
       message(error.message === "ALREADY_CHANGED"
-        ? "Someone already changed or removed this spend. Go back to History to see it."
+        ? "Someone already changed or removed this entry. Go back to History to see it."
         : "Couldn't confirm the save. Tap the button again: it can't be logged twice.");
     }
     button.disabled = false;

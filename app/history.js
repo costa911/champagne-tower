@@ -1,4 +1,4 @@
-// Champagne Tower: every spend and pour, newest first, with Change and Remove.
+// Champagne Tower: every spend, income and pour, newest first, with Change and Remove.
 // Nothing is deleted: Remove adds the opposite entry in the database.
 (function () {
   "use strict";
@@ -62,33 +62,48 @@
   }
 
   function line(r) {
-    const spend = r.kind === "spend", open = openId === r.id;
-    const title = spend ? r.pot_name : month(r.for_month) + " pour";
+    const pour = r.kind === "pour", open = openId === r.id;
+    const title = pour ? month(r.for_month) + " pour" : r.pot_name;
     const facts = [day(r.happened_on, { day: "numeric", month: "short" })];
+    if (r.kind === "income") facts.push("income");
     if (r.shop_name) facts.push(r.shop_name);
     if (r.removed_at) facts.push("removed");
     else if (r.changed) facts.push("changed");
 
     const button = tap("", "", () => { openId = open ? null : r.id; asking = null; draw(); });
     button.append(el("span", "what", el("span", "name", title), el("span", "small", facts.join(" · "))),
-      el("span", "money", (spend ? "−" : "+") + eur(r.amount)));
+      el("span", "money", (r.kind === "spend" ? "−" : "+") + eur(r.amount)));
     button.setAttribute("aria-expanded", String(open));
     const block = el("div", "drawer entry" + (r.removed_at ? " removed" : ""), button);
     if (open) block.append(asking === r.id ? question(r) : details(r));
     return block;
   }
 
+  // Where the whole salary went: into savings, day-to-day, and bills elsewhere
+  function split(r, inside) {
+    const kept = r.kept_out || [];
+    const group = (label, total, pots) => {
+      inside.append(el("div", "row sum", el("span", "", label), el("span", "money", eur(total))));
+      for (const p of pots) inside.append(el("div", "row sub", el("span", "", p.pot), el("span", "money", eur(p.amount))));
+    };
+    group("To move into savings", r.to_savings || 0, []);
+    for (const [where, label] of [["liquid", "Day-to-day"], ["outside", "Bills and investing"]]) {
+      const pots = kept.filter((p) => p.held_in === where);
+      if (pots.length) group(label, pots.reduce((t, p) => t + Math.round(p.amount * 100), 0) / 100, pots);
+    }
+  }
+
   function details(r) {
     const inside = el("div", "inside");
     const add = (label, value) => value && inside.append(el("div", "row", el("span", "small", label), el("span", "", value)));
     add("Drawer", r.drawer_name);
-    add("Moved to savings", r.to_savings && eur(r.to_savings));
+    if (r.kind === "pour") split(r, inside);
     add("Note", r.note);
     add("Logged by", r.who);
     if (!r.removed_at) {
       inside.append(el("div", "buttons",
         tap("Change", "", () => {
-          if (r.kind === "spend") go.changeSpend(r);
+          if (r.kind !== "pour") go.changeSpend(r);
           else { asking = r.id; again = true; draw(); }
         }),
         tap("Remove", "quiet", () => { asking = r.id; again = false; draw(); })));
@@ -99,15 +114,15 @@
   // Ask before undoing. A pour is changed by removing it and pouring again.
   let again = false;
   function question(r) {
-    const text = r.kind === "spend"
-      ? eur(r.amount) + " goes back into " + r.pot_name + "."
+    const text = r.kind === "spend" ? eur(r.amount) + " goes back into " + r.pot_name + "."
+      : r.kind === "income" ? eur(r.amount) + " comes back out of " + r.pot_name + "."
       : "All of this pour comes back out of your pots" + (again ? ", and you can enter it again." : ".") +
         " If you've already moved " + eur(r.to_savings || 0) + " into savings, remember that when you adjust.";
     const yes = tap(again ? "Re-enter it" : "Yes, remove", "", async () => {
       const label = yes.textContent;
       yes.disabled = true;
       yes.textContent = "Removing…";
-      const { error } = r.kind === "spend"
+      const { error } = r.kind !== "pour"
         ? await db.rpc("remove_spend", { p_entry_id: r.id })
         : await db.rpc("remove_pour", { p_pour_id: r.id });
       if (error) {

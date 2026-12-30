@@ -52,10 +52,10 @@
     return window.SpendHistory.load(db, { changeSpend: showSpend, pourAgain: showPour });
   }
   let backTo = showPots; // where Log a spend returns to
-  function showSpend(spend) {
+  function showSpend(entry, kind) { // entry = one to change; kind = "spend" or "income"
     backTo = $("history").hidden ? showPots : showHistory;
     show("spend");
-    window.Spend.open(db, spend, () => backTo());
+    window.Spend.open(db, entry, kind || "spend", () => backTo());
   }
 
   // ---- Buttons ---------------------------------------------------------
@@ -92,6 +92,7 @@
 
   $("open-pour").addEventListener("click", () => showPour());
   $("close-pour").addEventListener("click", showPots);
+  $("one-pot").addEventListener("click", () => showSpend(null, "income"));
   $("close-spend").addEventListener("click", () => backTo());
   const go = { pots: showPots, spend: () => showSpend(), history: showHistory };
   document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go[b.dataset.go]()));

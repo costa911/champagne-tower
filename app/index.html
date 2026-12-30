@@ -74,6 +74,13 @@ button:disabled{opacity:.6;cursor:default}
 .tabs .plus{background:var(--gold);color:var(--ink);font-weight:600}
 .tabs :focus-visible{outline-color:#fff;outline-offset:-4px}
 /* ---- Log a spend, History ---- */
+.kind{border:1px solid var(--ink);display:flex;margin:0;padding:0}
+.kind label{flex:1;height:48px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;cursor:pointer;position:relative}
+.kind label:has(:checked){background:var(--ink);color:var(--ivory)}
+#spend .kind input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.kind label:has(:focus-visible){outline:3px solid var(--line);outline-offset:2px}
+.sub{padding-left:14px;font-size:14px}
+.sum{font-weight:600}
 .over{color:var(--red)}
 #spend-after{margin:0;min-height:20px;font-size:15px}
 #history-list h2{margin:22px 0 4px}
@@ -188,6 +195,7 @@ button:disabled{opacity:.6;cursor:default}
       <div class="field"><label for="for-month">Budget month</label>
         <select id="for-month" required></select></div>
       <button id="preview-button" type="submit">Preview</button>
+      <button id="one-pot" class="quiet" type="button">Add income to one pot instead</button>
     </form>
 
     <section id="pour-preview" hidden>
@@ -220,12 +228,16 @@ button:disabled{opacity:.6;cursor:default}
   <main class="body" style="border:0;justify-content:flex-start">
     <p id="spend-message" class="message" role="alert" hidden></p>
     <form id="spend-form">
+      <fieldset class="kind" aria-label="Spend or income">
+        <label><input type="radio" name="kind" value="spend" checked>Money out</label>
+        <label><input type="radio" name="kind" value="income">Money in</label>
+      </fieldset>
       <div class="field"><label for="spend-amount">Amount</label>
         <input id="spend-amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required></div>
       <div class="field"><label for="spend-pot">Pot</label>
         <select id="spend-pot" required></select></div>
       <p id="spend-after" aria-live="polite"></p>
-      <div class="field"><label for="spend-shop">Shop (optional)</label>
+      <div class="field" id="shop-field"><label for="spend-shop">Shop (optional)</label>
         <input id="spend-shop" list="shop-list" maxlength="80" autocomplete="off"><datalist id="shop-list"></datalist></div>
       <div class="field"><label for="spend-note">Note (optional)</label>
         <input id="spend-note" maxlength="200" autocomplete="off"></div>
@@ -241,7 +253,7 @@ button:disabled{opacity:.6;cursor:default}
   <header class="top"><div class="bar"><h1>History</h1></div></header>
   <main class="body" style="border:0;justify-content:flex-start">
     <p id="history-message" class="message" role="alert" hidden></p>
-    <div><p id="history-empty" hidden>Nothing yet. Your spends and pours will show here.</p>
+    <div><p id="history-empty" hidden>Nothing yet. Your spends, income and pours will show here.</p>
       <div id="history-list"></div>
       <button id="history-more" class="quiet" type="button" hidden>Show more</button></div>
   </main>

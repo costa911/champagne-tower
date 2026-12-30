@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 31 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 35 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -291,6 +291,40 @@ begin
     exception when others then got := sqlerrm;
     end;
     insert into test_results values (30, 'A removes a pour of 50', '50.00', got, null);
+
+    -- 32-33: CONTROL. A spend turned into income, then removed.
+    select balance into before from public.pot_balances where pot_id = pot_a;
+    begin
+        spend_a := public.log_spend(house_a, pot_a, 10, current_date, null, null, gen_random_uuid()::text);
+        spend_a := public.log_spend(house_a, pot_a, 10, current_date, null, null, gen_random_uuid()::text,
+                                    spend_a, 'income');
+        select balance - before into got from public.pot_balances where pot_id = pot_a;
+        insert into test_results values (32, 'A turns a spend into income of 10', '10.00', got, null);
+        perform public.remove_spend(spend_a);
+        select balance - before into got from public.pot_balances where pot_id = pot_a;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (33, 'A removes the income', '0.00', got, null);
+
+    -- 34: NONSENSE. Income can't take money out.
+    begin
+        insert into public.entries (household_id, pot_id, entry_type, amount,
+                                    effective_date, idempotency_key, created_by)
+        values (house_a, pot_a, 'income', -5, current_date, gen_random_uuid()::text, user_a);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%entries_income_is_money_in%' then 'blocked by rule' else sqlerrm end;
+    end;
+    insert into test_results values (34, 'A logs negative income', 'blocked by rule', got, null);
+
+    -- 35: ATTACK. A adds income to B's pot.
+    begin
+        perform public.log_spend(house_b, pot_b, 5, current_date, null, null, gen_random_uuid()::text, null, 'income');
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%open savings pot%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (35, 'A adds income to B''s pot', 'blocked', got, null);
 
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
