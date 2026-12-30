@@ -1,5 +1,6 @@
 // Champagne Tower: login, logout, and which screen to show.
-// The pots screen is drawn by pots.js, and the payday pour by pour.js.
+// The pots screen is drawn by pots.js, the payday pour by pour.js,
+// Log a spend by spend.js and History by history.js.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -12,7 +13,7 @@
   // ---- Start-up checks -------------------------------------------------
   const { url, key } = window.CONFIG || {};
   function show(id) {
-    for (const s of ["login-screen", "pots", "pour", "menu"]) $(s).hidden = s !== id;
+    for (const s of ["login-screen", "pots", "pour", "spend", "history", "menu"]) $(s).hidden = s !== id;
     window.scrollTo(0, 0);
   }
 
@@ -42,6 +43,21 @@
     return window.Pots.load(db);
   }
 
+  function showPour(again) { // again = a removed pour, to fill the form with
+    show("pour");
+    window.Pour.open(db, again);
+  }
+  function showHistory() {
+    show("history");
+    return window.SpendHistory.load(db, { changeSpend: showSpend, pourAgain: showPour });
+  }
+  let backTo = showPots; // where Log a spend returns to
+  function showSpend(spend) {
+    backTo = $("history").hidden ? showPots : showHistory;
+    show("spend");
+    window.Spend.open(db, spend, () => backTo());
+  }
+
   // ---- Buttons ---------------------------------------------------------
   $("login").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -67,13 +83,18 @@
   $("logout").addEventListener("click", async () => {
     await db.auth.signOut({ scope: "local" }); // this device only
     window.Pour.clear();
+    window.Spend.clear();
+    window.SpendHistory.clear();
     window.Pots.clear(); // leave no figures behind on a shared device
     showMessage("");
     show("login-screen");
   });
 
-  $("open-pour").addEventListener("click", () => { show("pour"); window.Pour.open(db); });
+  $("open-pour").addEventListener("click", () => showPour());
   $("close-pour").addEventListener("click", showPots);
+  $("close-spend").addEventListener("click", () => backTo());
+  const go = { pots: showPots, spend: () => showSpend(), history: showHistory };
+  document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go[b.dataset.go]()));
   $("done-button").addEventListener("click", showPots);
 
   $("open-menu").addEventListener("click", () => { show("menu"); $("close-menu").focus(); });

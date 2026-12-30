@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 24 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 31 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -31,6 +31,9 @@ declare
     pot_new uuid := gen_random_uuid();
     pour_a  uuid := gen_random_uuid();
     plan    jsonb;
+    spend_a uuid;
+    spend_b uuid := gen_random_uuid();
+    before  numeric;
     n       int;
     got     text;
     failed  text;
@@ -52,6 +55,10 @@ begin
         (shop_a, house_a, 'A shop'), (shop_b, house_b, 'B shop');
     insert into public.drawers (id, household_id, name) values
         (draw_a, house_a, 'A drawer'), (draw_b, house_b, 'B drawer');
+
+    insert into public.entries (id, household_id, pot_id, entry_type, amount,
+                                effective_date, idempotency_key, created_by) values
+        (spend_b, house_b, pot_b, 'spend', -5, current_date, gen_random_uuid()::text, user_b);
 
     -- BECOME TESTER A
     perform set_config('request.jwt.claims',
@@ -238,6 +245,53 @@ begin
     end;
     insert into test_results values (23, 'A writes a pour for B', 'blocked by RLS', got, null);
 
+    -- 25: SPY on history and spending.
+    select (select count(*) from public.history where household_id <> house_a)
+         + (select count(*) from public.spending_by_month where household_id <> house_a) into n;
+    insert into test_results values (25, 'A sees no other history', '0', n::text, null);
+
+    -- 26: CONTROL. Log, change, then remove (twice). The balance must end where it began.
+    select balance into before from public.pot_balances where pot_id = pot_a;
+    begin
+        spend_a := public.log_spend(house_a, pot_a, 12.34, current_date, 'a SHOP', null, gen_random_uuid()::text);
+        spend_a := public.log_spend(house_a, pot_a, 20, current_date, 'A shop', null, gen_random_uuid()::text, spend_a);
+        select before - balance into got from public.pot_balances where pot_id = pot_a;
+        insert into test_results values (26, 'A changes a spend to 20', '20.00', got, null);
+        perform public.remove_spend(spend_a);
+        perform public.remove_spend(spend_a);
+        select before - balance into got from public.pot_balances where pot_id = pot_a;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (27, 'A removes it, balance restored', '0.00', got, null);
+
+    -- 28: ATTACK. A removes B's spend.
+    begin
+        perform public.remove_spend(spend_b);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%not found%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (28, 'A removes B''s spend', 'blocked', got, null);
+
+    -- 29: ATTACK. A's own correction, but pointing at B's spend.
+    begin
+        insert into public.entries (household_id, pot_id, entry_type, amount, effective_date,
+                                    reverses_entry_id, idempotency_key, created_by)
+        values (house_a, pot_a, 'correction', 5, current_date, spend_b, gen_random_uuid()::text, user_a);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%entries_reverses_same_household%' then 'blocked by rule' else sqlerrm end;
+    end;
+    insert into test_results values (29, 'A reverses B''s spend directly', 'blocked by rule', got, null);
+
+    -- 30: CONTROL. Removing the pour from test 21 takes its 50 back out.
+    begin
+        perform public.remove_pour(id) from public.pours where for_month = date '2000-02-01';
+        select before - balance into got from public.pot_balances where pot_id = pot_a;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (30, 'A removes a pour of 50', '50.00', got, null);
+
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
@@ -257,6 +311,15 @@ begin
         got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
     end;
     insert into test_results values (24, 'Stranger previews a pour', 'blocked by grants', got, null);
+
+    -- 31: STRANGER reads the history.
+    begin
+        select count(*) into n from public.history;
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
+    end;
+    insert into test_results values (31, 'Stranger reads history', 'blocked by grants', got, null);
 
     -- BACK TO ADMIN, then mark the results
     perform set_config('role', 'none', true);

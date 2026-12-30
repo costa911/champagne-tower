@@ -46,13 +46,21 @@
   }
 
   // ---- 1. Open ----------------------------------------------------------
-  function open(client) {
+  function open(client, again) {
     db = client;
     plan = null;
     message("");
     $("pour-form").reset();
     $("received").value = iso(new Date());
     suggestMonth();
+    if (again) { // re-entering a pour that was just removed
+      const salaries = (again.note || "").match(/[\d,]+\.\d\d/g) || [again.amount];
+      const boxes = [$("salary-1"), $("salary-2")];
+      salaries.slice(0, 2).forEach((s, i) => { boxes[i].value = String(s).replace(/,/g, ""); });
+      $("received").value = again.happened_on;
+      suggestMonth();
+      $("for-month").value = again.for_month;
+    }
     step("form");
     $("salary-1").focus();
   }
@@ -67,7 +75,7 @@
     if (home.error) throw home.error;
     const [shares, before] = await Promise.all([
       db.rpc("preview_pour", { p_household_id: home.data.id, p_amount: amount, p_month: month }),
-      db.from("pours").select("amount").eq("for_month", month)
+      db.from("history").select("amount").eq("kind", "pour").eq("for_month", month).is("removed_at", null)
     ]);
     if (shares.error) throw shares.error;
     if (before.error) throw before.error;

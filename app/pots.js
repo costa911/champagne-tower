@@ -37,13 +37,16 @@
         .eq("held_in", "savings")               // liquid and outside money isn't tracked here
         .is("retired_at", null)
         .is("pot_settings.valid_to", null),     // current settings only
-      db.from("pot_balances").select("pot_id, balance")
+      db.from("pot_balances").select("pot_id, balance"),
+      db.from("spending_by_month").select("pot_id, spent").gte("month", new Date().getFullYear() + "-01-01")
     ]);
     const failed = answers.find((a) => a.error);
     if (failed) throw failed.error;
 
-    const [drawers, pots, balances] = answers.map((a) => a.data);
+    const [drawers, pots, balances, spending] = answers.map((a) => a.data);
     const balanceOf = new Map(balances.map((b) => [b.pot_id, Number(b.balance)]));
+    const spentIn = new Map();
+    for (const s of spending) spentIn.set(s.pot_id, (spentIn.get(s.pot_id) || 0) + Number(s.spent));
     const all = pots.map((p) => {
       const now = p.pot_settings[0] || {};
       return {
@@ -52,6 +55,7 @@
         target: p.target_amount == null ? null : Number(p.target_amount),
         drawer: p.drawer_id,
         balance: balanceOf.get(p.id) || 0,
+        spent: spentIn.get(p.id) || 0,
         need: Number(now.monthly_need || 0),
         cap: now.cap_amount == null ? null : Number(now.cap_amount)
       };
@@ -79,8 +83,8 @@
 
   // The month being budgeted: today's, or a later one that's already been poured.
   async function budgetMonth(db) {
-    const { data, error } = await db.from("pours")
-      .select("for_month").order("for_month", { ascending: false }).limit(1);
+    const { data, error } = await db.from("history")
+      .select("for_month").eq("kind", "pour").is("removed_at", null).order("for_month", { ascending: false }).limit(1);
     if (error) throw error;
     const now = new Date();
     let month = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -127,7 +131,7 @@
   function sharedRow(p) {
     const facts = [];
     if (p.need) facts.push(short(p.need) + " a month");
-    if (p.balance < 0) facts.push(eur(-p.balance) + " spent");
+    if (p.spent > 0) facts.push(eur(p.spent) + " spent this year");
     return el("div", "row", el("span", "", p.name), el("span", "money small", facts.join(" · ")));
   }
 
@@ -273,5 +277,5 @@
     }
   }
 
-  window.Pots = { load, clear };
+  window.Pots = { load, clear, fetchDrawers };
 })();

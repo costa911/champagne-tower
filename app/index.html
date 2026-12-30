@@ -68,8 +68,23 @@ button:disabled{opacity:.6;cursor:default}
 .buttons{display:flex;gap:10px}
 .buttons button{flex:1;height:48px;font-size:16px}
 .add{width:100%;margin-top:16px}
+.tabs{position:sticky;bottom:0;display:flex;background:var(--ink);border-top:4px double var(--gold)}
+.tabs button{flex:1;height:60px;background:transparent;color:var(--ivory);font-size:15px;font-weight:500}
+.tabs [aria-current]{color:#E3BE62;font-weight:600}
+.tabs .plus{background:var(--gold);color:var(--ink);font-weight:600}
+.tabs :focus-visible{outline-color:#fff;outline-offset:-4px}
+/* ---- Log a spend, History ---- */
+.over{color:var(--red)}
+#spend-after{margin:0;min-height:20px;font-size:15px}
+#history-list h2{margin:22px 0 4px}
+#history-list h2:first-child{margin-top:0}
+.entry>button{min-height:62px}
+.entry .inside{padding-left:0}
+.what{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.removed .name,.removed>button .money{text-decoration:line-through;color:#5F574B}
+#history-more{width:100%;margin-top:18px}
 /* ---- Payday pour ---- */
-#pour input,#pour select{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
+#pour input,#pour select,#spend input,#spend select{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
 .facts,.share{display:flex;flex-direction:column;gap:10px;font-size:15px}
 .facts{border:1px solid var(--line);background:#fff;padding:14px;margin-bottom:22px}
 .share{padding:14px 0}
@@ -145,6 +160,11 @@ button:disabled{opacity:.6;cursor:default}
     <section id="glasses-section" hidden><h2>Your tower</h2><div id="glasses" class="glasses"></div></section>
     <section id="drawers-section" hidden><h2>All pots</h2><div id="drawers"></div></section>
   </main>
+  <nav class="tabs" aria-label="Main">
+    <button type="button" data-go="pots" aria-current="page">Pots</button>
+    <button type="button" data-go="spend" class="plus">+ Log a spend</button>
+    <button type="button" data-go="history">History</button>
+  </nav>
 </div>
 
 <!-- Screen 3: payday pour -->
@@ -189,7 +209,50 @@ button:disabled{opacity:.6;cursor:default}
   </main>
 </div>
 
-<!-- Screen 4: menu -->
+<!-- Screen 4: log a spend -->
+<div id="spend" class="screen" hidden>
+  <header class="top">
+    <div class="bar">
+      <h1 id="spend-title">Log a spend</h1>
+      <button id="close-spend" class="icon" type="button" aria-label="Close without saving"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="#E3BE62" stroke-width="2" stroke-linecap="round"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+    </div>
+  </header>
+  <main class="body" style="border:0;justify-content:flex-start">
+    <p id="spend-message" class="message" role="alert" hidden></p>
+    <form id="spend-form">
+      <div class="field"><label for="spend-amount">Amount</label>
+        <input id="spend-amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required></div>
+      <div class="field"><label for="spend-pot">Pot</label>
+        <select id="spend-pot" required></select></div>
+      <p id="spend-after" aria-live="polite"></p>
+      <div class="field"><label for="spend-shop">Shop (optional)</label>
+        <input id="spend-shop" list="shop-list" maxlength="80" autocomplete="off"><datalist id="shop-list"></datalist></div>
+      <div class="field"><label for="spend-note">Note (optional)</label>
+        <input id="spend-note" maxlength="200" autocomplete="off"></div>
+      <div class="field"><label for="spend-date">Date</label>
+        <input id="spend-date" type="date" required></div>
+      <button id="spend-button" type="submit">Save</button>
+    </form>
+  </main>
+</div>
+
+<!-- Screen 5: history -->
+<div id="history" class="screen" hidden>
+  <header class="top"><div class="bar"><h1>History</h1></div></header>
+  <main class="body" style="border:0;justify-content:flex-start">
+    <p id="history-message" class="message" role="alert" hidden></p>
+    <div><p id="history-empty" hidden>Nothing yet. Your spends and pours will show here.</p>
+      <div id="history-list"></div>
+      <button id="history-more" class="quiet" type="button" hidden>Show more</button></div>
+  </main>
+  <nav class="tabs" aria-label="Main">
+    <button type="button" data-go="pots">Pots</button>
+    <button type="button" data-go="spend" class="plus">+ Log a spend</button>
+    <button type="button" data-go="history" aria-current="page">History</button>
+  </nav>
+</div>
+
+<!-- Screen 6: menu -->
 <div id="menu" class="screen" hidden>
   <div class="bar">
     <h1>Menu</h1>
@@ -198,7 +261,6 @@ button:disabled{opacity:.6;cursor:default}
   <nav>
     <button id="menu-pots" class="here" type="button" aria-current="page">Pots <span data-month></span></button>
     <ul>
-      <li><div>History<small>Every past month, pot by pot</small></div><em>Later</em></li>
       <li><div>Receipts<small>Biggest receipts, prices by shop</small></div><em>Later</em></li>
       <li><div>Stats<small>Top spends and most bought</small></div><em>Later</em></li>
       <li><div>Recommendations<small>Where you could save</small></div><em>Later</em></li>
@@ -216,6 +278,8 @@ button:disabled{opacity:.6;cursor:default}
 <script src="config.js"></script>
 <script src="pots.js"></script>
 <script src="pour.js"></script>
+<script src="spend.js"></script>
+<script src="history.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
