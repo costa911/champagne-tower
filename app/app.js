@@ -1,5 +1,5 @@
 // Champagne Tower: login, logout, and which screen to show.
-// The pots screen itself is drawn by pots.js.
+// The pots screen is drawn by pots.js, and the payday pour by pour.js.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@
   // ---- Start-up checks -------------------------------------------------
   const { url, key } = window.CONFIG || {};
   function show(id) {
-    for (const s of ["login-screen", "pots", "menu"]) $(s).hidden = s !== id;
+    for (const s of ["login-screen", "pots", "pour", "menu"]) $(s).hidden = s !== id;
     window.scrollTo(0, 0);
   }
 
@@ -66,10 +66,15 @@
 
   $("logout").addEventListener("click", async () => {
     await db.auth.signOut({ scope: "local" }); // this device only
+    window.Pour.clear();
     window.Pots.clear(); // leave no figures behind on a shared device
     showMessage("");
     show("login-screen");
   });
+
+  $("open-pour").addEventListener("click", () => { show("pour"); window.Pour.open(db); });
+  $("close-pour").addEventListener("click", showPots);
+  $("done-button").addEventListener("click", showPots);
 
   $("open-menu").addEventListener("click", () => { show("menu"); $("close-menu").focus(); });
   $("close-menu").addEventListener("click", () => { show("pots"); $("open-menu").focus(); });

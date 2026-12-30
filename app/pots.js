@@ -77,6 +77,21 @@
     return list.filter((d) => d.pots.length && !(d.name === "Unassigned" && d.balance === 0));
   }
 
+  // The month being budgeted: today's, or a later one that's already been poured.
+  async function budgetMonth(db) {
+    const { data, error } = await db.from("pours")
+      .select("for_month").order("for_month", { ascending: false }).limit(1);
+    if (error) throw error;
+    const now = new Date();
+    let month = new Date(now.getFullYear(), now.getMonth(), 1);
+    if (data.length) {
+      const [y, m] = data[0].for_month.split("-").map(Number);
+      const poured = new Date(y, m - 1, 1);
+      if (poured > month) month = poured;
+    }
+    return month.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  }
+
   // ---- 2. Draw ----------------------------------------------------------
   const percent = (item) => Math.round(100 * item.balance / item.target);
 
@@ -245,11 +260,10 @@
   async function load(db) {
     if (editing) return; // don't wipe a half-typed target
     const mine = (latest += 1);
-    const month = new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-    document.querySelectorAll("[data-month]").forEach((e) => { e.textContent = month; });
     try {
-      const drawers = await fetchDrawers(db);
+      const [drawers, month] = await Promise.all([fetchDrawers(db), budgetMonth(db)]);
       if (mine !== latest) return;
+      document.querySelectorAll("[data-month]").forEach((e) => { e.textContent = month; });
       message(drawers.length ? "" : "No pots yet for this login.");
       draw(db, drawers);
     } catch (error) {

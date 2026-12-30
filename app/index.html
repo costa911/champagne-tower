@@ -67,6 +67,21 @@ button:disabled{opacity:.6;cursor:default}
 .edit input{width:130px;height:44px;text-align:right}
 .buttons{display:flex;gap:10px}
 .buttons button{flex:1;height:48px;font-size:16px}
+.add{width:100%;margin-top:16px}
+/* ---- Payday pour ---- */
+#pour input,#pour select{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
+.facts,.share{display:flex;flex-direction:column;gap:10px;font-size:15px}
+.facts{border:1px solid var(--line);background:#fff;padding:14px;margin-bottom:22px}
+.share{padding:14px 0}
+.head{font-weight:600;font-size:16px}
+.note{margin:0 0 14px;padding:10px 12px;border-left:3px solid var(--gold);background:#fff;font-size:15px;line-height:1.4}
+#pour-preview .buttons{margin-top:22px}
+#pour-done{text-align:center}
+#pour-done svg{width:100%;max-width:260px;height:auto}
+#pour-done h2{text-align:center;font-size:28px}
+#pour-done p{font-size:16px;line-height:1.5}
+#pour-done b{display:block;font-size:30px}
+#pour-done button{width:100%}
 /* ---- Menu ---- */
 #menu{background:var(--ink);color:var(--ivory);padding:16px 20px 28px}
 #menu nav{flex:1;margin-top:20px}
@@ -123,6 +138,7 @@ button:disabled{opacity:.6;cursor:default}
     </div>
     <p class="month" data-month></p>
     <div class="total"><span>In all pots</span><b id="total" class="money">…</b></div>
+    <button id="open-pour" class="add" type="button">Add salary</button>
   </header>
   <main class="body" style="border:0;justify-content:flex-start">
     <p id="pots-message" class="message" role="alert" hidden></p>
@@ -131,7 +147,49 @@ button:disabled{opacity:.6;cursor:default}
   </main>
 </div>
 
-<!-- Screen 3: menu -->
+<!-- Screen 3: payday pour -->
+<div id="pour" class="screen" hidden>
+  <header class="top">
+    <div class="bar">
+      <h1>Payday pour</h1>
+      <button id="close-pour" class="icon" type="button" aria-label="Back to pots"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="#E3BE62" stroke-width="2" stroke-linecap="round"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+    </div>
+  </header>
+  <main class="body" style="border:0;justify-content:flex-start">
+    <p id="pour-message" class="message" role="alert" hidden></p>
+
+    <form id="pour-form">
+      <div class="field"><label for="salary-1">Salary</label>
+        <input id="salary-1" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required></div>
+      <div class="field"><label for="salary-2">Second salary (optional)</label>
+        <input id="salary-2" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00"></div>
+      <div class="field"><label for="received">Date received</label>
+        <input id="received" type="date" required></div>
+      <div class="field"><label for="for-month">Budget month</label>
+        <select id="for-month" required></select></div>
+      <button id="preview-button" type="submit">Preview</button>
+    </form>
+
+    <section id="pour-preview" hidden>
+      <h2 id="preview-title"></h2>
+      <p id="preview-again" class="note" hidden></p>
+      <div id="preview-facts" class="facts"></div>
+      <h2>What each pot gets</h2>
+      <div id="preview-shares"></div>
+      <div class="buttons"><button id="pour-button" type="button">Pour</button>
+        <button id="pour-back" class="quiet" type="button">Change</button></div>
+    </section>
+
+    <section id="pour-done" hidden>
+      <div id="done-tower"></div>
+      <h2 id="done-title"></h2>
+      <p>Now move this into your savings account:<b id="done-move" class="money"></b></p>
+      <button id="done-button" type="button">See my tower</button>
+    </section>
+  </main>
+</div>
+
+<!-- Screen 4: menu -->
 <div id="menu" class="screen" hidden>
   <div class="bar">
     <h1>Menu</h1>
@@ -157,6 +215,7 @@ button:disabled{opacity:.6;cursor:default}
         crossorigin="anonymous"></script>
 <script src="config.js"></script>
 <script src="pots.js"></script>
+<script src="pour.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

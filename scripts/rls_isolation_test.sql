@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 19 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 24 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -29,6 +29,8 @@ declare
     draw_a  uuid := gen_random_uuid();
     draw_b  uuid := gen_random_uuid();
     pot_new uuid := gen_random_uuid();
+    pour_a  uuid := gen_random_uuid();
+    plan    jsonb;
     n       int;
     got     text;
     failed  text;
@@ -41,8 +43,11 @@ begin
         (house_a, 'TEST Household A'), (house_b, 'TEST Household B');
     insert into public.household_members (household_id, user_id, display_name) values
         (house_a, user_a, 'Tester A'), (house_b, user_b, 'Tester B');
-    insert into public.pots (id, household_id, name) values
-        (pot_a, house_a, 'A groceries'), (pot_b, house_b, 'B groceries');
+    insert into public.pots (id, household_id, name, is_overflow) values
+        (pot_a, house_a, 'A groceries', true), (pot_b, house_b, 'B groceries', true);
+    insert into public.pours (id, household_id, amount, received_on, for_month, idempotency_key, created_by) values
+        (pour_a, house_a, 100, current_date, date '2000-01-01', gen_random_uuid()::text, user_a),
+        (gen_random_uuid(), house_b, 100, current_date, date '2000-01-01', gen_random_uuid()::text, user_b);
     insert into public.shops (id, household_id, name) values
         (shop_a, house_a, 'A shop'), (shop_b, house_b, 'B shop');
     insert into public.drawers (id, household_id, name) values
@@ -131,8 +136,8 @@ begin
     -- 12: NONSENSE. A payday pour has no shop.
     begin
         insert into public.entries (household_id, pot_id, entry_type, amount,
-                                    effective_date, idempotency_key, created_by, shop_id)
-        values (house_a, pot_a, 'pour', 100, current_date, gen_random_uuid()::text, user_a, shop_a);
+                                    effective_date, idempotency_key, created_by, shop_id, pour_id)
+        values (house_a, pot_a, 'pour', 100, current_date, gen_random_uuid()::text, user_a, shop_a, pour_a);
         got := 'allowed';
     exception when others then
         got := case when sqlerrm like '%entries_shop_manual_only%' then 'blocked by rule' else sqlerrm end;
@@ -198,6 +203,41 @@ begin
     end;
     insert into test_results values (19, 'A edits B''s target', '0 changed', got, null);
 
+    -- 20: SPY on salaries.
+    select count(*) into n from public.pours where household_id <> house_a;
+    insert into test_results values (20, 'A sees no other pours', '0', n::text, null);
+
+    -- 21: CONTROL. A previews and pours into A's own pots.
+    begin
+        select jsonb_object_agg(v.pot_id, v.gets) into plan
+        from public.preview_pour(house_a, 50, date '2000-02-01') v where v.gets > 0;
+        perform public.pour_payday(house_a, 50, current_date, date '2000-02-01',
+                                   gen_random_uuid()::text, plan);
+        got := 'allowed';
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (21, 'A pours a salary', 'allowed', got, null);
+
+    -- 22: ATTACK. A pours into B's household. A can't see B's pots, so it stops.
+    begin
+        perform public.pour_payday(house_b, 50, current_date, date '2000-02-01',
+                                   gen_random_uuid()::text, jsonb_build_object(pot_b, 50));
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%exactly one overflow pot%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (22, 'A pours into B''s pots', 'blocked', got, null);
+
+    -- 23: ATTACK. Skip the function and write B's pour directly.
+    begin
+        insert into public.pours (household_id, amount, received_on, for_month, idempotency_key, created_by)
+        values (house_b, 50, current_date, date '2000-02-01', gen_random_uuid()::text, user_a);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%row-level security%' then 'blocked by RLS' else sqlerrm end;
+    end;
+    insert into test_results values (23, 'A writes a pour for B', 'blocked by RLS', got, null);
+
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
@@ -208,6 +248,15 @@ begin
         got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
     end;
     insert into test_results values (9, 'Stranger reads pots', 'blocked by grants', got, null);
+
+    -- 24: STRANGER calls the pour maths.
+    begin
+        perform * from public.preview_pour(house_a, 50, date '2000-02-01');
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
+    end;
+    insert into test_results values (24, 'Stranger previews a pour', 'blocked by grants', got, null);
 
     -- BACK TO ADMIN, then mark the results
     perform set_config('role', 'none', true);
