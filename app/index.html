@@ -97,8 +97,10 @@ button:disabled{opacity:.6;cursor:default}
 #manage-close{gap:18px}
 #manage-close p{margin:0;font-size:16px;line-height:1.5}
 .hint{font-size:13px;color:#5F574B;line-height:1.4}
+#menu .link-row{width:100%;height:auto;padding:14px 0;border-bottom:1px solid #6B5A2E;background:transparent;color:var(--ivory);font-size:19px;font-weight:500;text-align:left}
+#menu .link-row small{display:block;margin-top:3px;font-size:14px;font-weight:400;color:#D8D0BC}
 /* ---- Payday pour ---- */
-#pour input,#pour select,#spend input,#spend select,#manage input,#manage select{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
+#pour input,#pour select,#spend input,#spend select,#manage input,#manage select,#interest input,#interest select{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
 .facts,.share{display:flex;flex-direction:column;gap:10px;font-size:15px}
 .facts{border:1px solid var(--line);background:#fff;padding:14px;margin-bottom:22px}
 .share{padding:14px 0}
@@ -116,7 +118,7 @@ button:disabled{opacity:.6;cursor:default}
 #menu nav{flex:1;margin-top:20px}
 #menu .here{width:100%;height:64px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;font-size:19px}
 #menu .here span{font-size:15px;font-weight:400}
-#menu ul{list-style:none;margin:8px 0 24px;padding:0}
+#menu ul{list-style:none;margin:0 0 24px;padding:0}
 #menu li{padding:14px 0;border-bottom:1px solid #6B5A2E;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:19px;font-weight:500}
 #menu li small{display:block;margin-top:3px;font-size:14px;font-weight:400;color:#D8D0BC}
 #menu li em{font:400 13px Inter,sans-serif;color:#E3BE62}
@@ -323,7 +325,31 @@ button:disabled{opacity:.6;cursor:default}
   </main>
 </div>
 
-<!-- Screen 7: menu -->
+<!-- Screen 7: interest -->
+<div id="interest" class="screen" hidden>
+  <header class="top">
+    <div class="bar">
+      <h1>Interest</h1>
+      <button id="close-interest" class="icon" type="button" aria-label="Back to pots"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="#E3BE62" stroke-width="2" stroke-linecap="round"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+    </div>
+  </header>
+  <main class="body" style="border:0;justify-content:flex-start">
+    <p id="interest-message" class="message" role="alert" hidden></p>
+    <p class="note" style="margin:0"><b>Now:</b> <span id="interest-now"></span></p>
+    <form id="interest-form">
+      <div class="field"><label for="interest-rate">Yearly rate (%)</label>
+        <input id="interest-rate" type="number" inputmode="decimal" min="0" max="100" step="0.001" placeholder="0.00" required>
+        <span id="interest-estimate" class="hint" aria-live="polite"></span></div>
+      <div class="field"><label for="interest-pot">Goes into</label>
+        <select id="interest-pot" required></select></div>
+      <div class="field"><label for="interest-from">Starts on</label>
+        <input id="interest-from" type="date" required></div>
+      <button id="interest-save" type="submit">Save</button>
+    </form>
+  </main>
+</div>
+
+<!-- Screen 8: menu -->
 <div id="menu" class="screen" hidden>
   <div class="bar">
     <h1>Menu</h1>
@@ -331,6 +357,7 @@ button:disabled{opacity:.6;cursor:default}
   </div>
   <nav>
     <button id="menu-pots" class="here" type="button" aria-current="page">Pots <span data-month></span></button>
+    <button id="open-interest" class="link-row" type="button">Interest<small>Your rate, added every day</small></button>
     <ul>
       <li><div>Receipts<small>Biggest receipts, prices by shop</small></div><em>Later</em></li>
       <li><div>Stats<small>Top spends and most bought</small></div><em>Later</em></li>
@@ -347,6 +374,7 @@ button:disabled{opacity:.6;cursor:default}
         integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"
         crossorigin="anonymous"></script>
 <script src="config.js"></script>
+<script src="interest.js"></script>
 <script src="pots.js"></script>
 <script src="pour.js"></script>
 <script src="spend.js"></script>

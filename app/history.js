@@ -63,8 +63,10 @@
 
   function line(r) {
     const pour = r.kind === "pour", open = openId === r.id;
-    const title = pour ? month(r.for_month) + " pour" : r.pot_name;
+    const title = pour ? month(r.for_month) + " pour"
+      : r.kind === "interest" ? month(r.for_month) + " interest" : r.pot_name;
     const facts = [day(r.happened_on, { day: "numeric", month: "short" })];
+    if (r.kind === "interest") facts.push(r.note);
     if (r.kind === "income") facts.push("income");
     if (r.shop_name) facts.push(r.shop_name);
     if (r.removed_at) facts.push("removed");
@@ -97,10 +99,11 @@
     const inside = el("div", "inside");
     const add = (label, value) => value && inside.append(el("div", "row", el("span", "small", label), el("span", "", value)));
     add("Drawer", r.drawer_name);
+    if (r.kind === "interest") add("Went into", r.pot_name);
     if (r.kind === "pour") split(r, inside);
-    add("Note", r.note);
+    if (r.kind !== "interest") add("Note", r.note);
     add("Logged by", r.who);
-    if (!r.removed_at) {
+    if (!r.removed_at && r.kind !== "interest") {
       inside.append(el("div", "buttons",
         tap("Change", "", () => {
           if (r.kind !== "pour") go.changeSpend(r);

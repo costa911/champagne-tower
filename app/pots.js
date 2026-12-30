@@ -1,6 +1,6 @@
 // Champagne Tower: the pots screen.
 // Reads drawers, pots and live balances, then draws them.
-// The only thing it changes is targets.
+// The only thing it changes is targets; interest.js adds missing interest first.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -265,6 +265,7 @@
     if (editing) return; // don't wipe a half-typed target
     const mine = (latest += 1);
     try {
+      await window.Interest.add(db); // fill in any missing days first
       const [drawers, month] = await Promise.all([fetchDrawers(db), budgetMonth(db)]);
       if (mine !== latest) return;
       document.querySelectorAll("[data-month]").forEach((e) => { e.textContent = month; });

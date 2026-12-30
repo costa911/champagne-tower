@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 41 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 46 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -378,6 +378,45 @@ begin
     end;
     insert into test_results values (41, 'A adds a pot to B''s household', 'blocked by RLS', got, null);
 
+    -- 42-43: CONTROL. 36.5% a year on 1,000 is exactly 1.00 a day (then on 1,001: 1.00).
+    begin
+        select 1000 - coalesce(sum(e.amount), 0) into before from public.entries e
+        join public.pots p on p.id = e.pot_id
+        where e.household_id = house_a and p.held_in = 'savings';
+        insert into public.entries (household_id, pot_id, entry_type, amount, effective_date, idempotency_key, created_by)
+        values (house_a, pot_a, 'transfer', before, date '2000-01-01', gen_random_uuid()::text, user_a);
+        perform public.set_interest(house_a, 36.5, pot_a, current_date + 1);
+        n := public.add_interest(current_date + 1);
+        select n || ' day, ' || sum(amount) into got from public.entries
+        where household_id = house_a and entry_type = 'interest';
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (42, 'A earns a day of interest', '1 day, 1.00', got, null);
+    begin
+        got := public.add_interest(current_date + 1)::text;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (43, 'Same day is not added twice', '0', got, null);
+
+    -- 44: ATTACK. A sets B's rate.
+    begin
+        perform public.set_interest(house_b, 5, pot_b, current_date + 1);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%open savings pot%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (44, 'A sets B''s interest', 'blocked', got, null);
+
+    -- 45: ATTACK. A's rate, paid into B's pot, written directly.
+    begin
+        insert into public.interest_rates (household_id, valid_from, annual_rate, pot_id, created_by)
+        values (house_a, current_date + 9, 5, pot_b, user_a);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%interest_rates_pot_id_household_id_fkey%' then 'blocked by rule' else sqlerrm end;
+    end;
+    insert into test_results values (45, 'A sends interest to B''s pot', 'blocked by rule', got, null);
+
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
@@ -406,6 +445,15 @@ begin
         got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
     end;
     insert into test_results values (31, 'Stranger reads history', 'blocked by grants', got, null);
+
+    -- 46: STRANGER adds interest.
+    begin
+        perform public.add_interest(current_date);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
+    end;
+    insert into test_results values (46, 'Stranger adds interest', 'blocked by grants', got, null);
 
     -- BACK TO ADMIN, then mark the results
     perform set_config('role', 'none', true);

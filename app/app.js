@@ -1,6 +1,7 @@
 // Champagne Tower: login, logout, and which screen to show.
 // The pots screen is drawn by pots.js, the payday pour by pour.js,
-// Log a spend by spend.js, History by history.js and Your pots by manage.js.
+// Log a spend by spend.js, History by history.js Your pots by manage.js
+// and Interest by interest.js.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -13,7 +14,7 @@
   // ---- Start-up checks -------------------------------------------------
   const { url, key } = window.CONFIG || {};
   function show(id) {
-    for (const s of ["login-screen", "pots", "pour", "spend", "history", "manage", "menu"]) $(s).hidden = s !== id;
+    for (const s of ["login-screen", "pots", "pour", "spend", "history", "manage", "interest", "menu"]) $(s).hidden = s !== id;
     window.scrollTo(0, 0);
   }
 
@@ -86,6 +87,7 @@
     window.Spend.clear();
     window.SpendHistory.clear();
     window.Manage.clear();
+    window.Interest.clear();
     window.Pots.clear(); // leave no figures behind on a shared device
     showMessage("");
     show("login-screen");
@@ -96,6 +98,8 @@
   $("one-pot").addEventListener("click", () => showSpend(null, "income"));
   $("open-manage").addEventListener("click", () => { show("manage"); window.Manage.open(db); });
   $("close-manage").addEventListener("click", showPots);
+  $("open-interest").addEventListener("click", () => { show("interest"); window.Interest.open(db, showPots); });
+  $("close-interest").addEventListener("click", showPots);
   $("close-spend").addEventListener("click", () => backTo());
   const go = { pots: showPots, spend: () => showSpend(), history: showHistory };
   document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go[b.dataset.go]()));
