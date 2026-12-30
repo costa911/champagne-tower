@@ -129,7 +129,9 @@
         console.error(error);
         yes.disabled = false;
         yes.textContent = label;
-        message("Couldn't confirm that. Try again: it can't be removed twice.");
+        message((error.message || "").includes("closed")
+          ? "That can't be removed because one of its pots is closed. Add a pot with the same name to open it again, then retry."
+          : "Couldn't confirm that. Try again: it can't be removed twice.");
         window.scrollTo(0, 0);
         return;
       }

@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 35 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 41 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -34,6 +34,7 @@ declare
     spend_a uuid;
     spend_b uuid := gen_random_uuid();
     before  numeric;
+    pot_c   uuid;
     n       int;
     got     text;
     failed  text;
@@ -325,6 +326,57 @@ begin
         got := case when sqlerrm like '%open savings pot%' then 'blocked' else sqlerrm end;
     end;
     insert into test_results values (35, 'A adds income to B''s pot', 'blocked', got, null);
+
+    -- 36-38: CONTROL. Add a pot, put 7 in it, close it into pot_a, open it again.
+    begin
+        pot_c := public.save_pot(house_a, null, 'A tennis', 'A new drawer', 'Wish', 40, null, 'savings');
+        perform public.save_pot(house_a, pot_c, 'A tennis', 'A new drawer', 'Must', 45, 100, 'savings');
+        select monthly_need::text || ' ' || band into got from public.pot_settings
+        where pot_id = pot_c and valid_to is null;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (36, 'A adds and changes a pot', '45.00 Must', got, null);
+
+    begin
+        select balance into before from public.pot_balances where pot_id = pot_a;
+        perform public.log_spend(house_a, pot_c, 7, current_date, null, null, gen_random_uuid()::text, null, 'income');
+        perform public.close_pot(pot_c, pot_a);
+        select balance - before into got from public.pot_balances where pot_id = pot_a;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (37, 'A closes it, its 7 moves over', '7.00', got, null);
+
+    begin
+        got := case when public.save_pot(house_a, null, 'a TENNIS', 'A drawer', 'Wish', 0, null, 'savings') = pot_c
+                    then 'same pot' else 'a different pot' end;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (38, 'A opens it again by name', 'same pot', got, null);
+
+    -- 39-40: ATTACK. A changes and closes B's pot.
+    begin
+        perform public.save_pot(house_b, pot_b, 'Hacked', 'B drawer', 'Wish', 0, null, 'savings');
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%Pot not found%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (39, 'A changes B''s pot', 'blocked', got, null);
+    begin
+        perform public.close_pot(pot_b, pot_a);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%Pot not found%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (40, 'A closes B''s pot', 'blocked', got, null);
+
+    -- 41: ATTACK. A adds a pot to B's household.
+    begin
+        perform public.save_pot(house_b, null, 'Planted', 'Planted drawer', 'Wish', 0, null, 'savings');
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%row-level security%' then 'blocked by RLS' else sqlerrm end;
+    end;
+    insert into test_results values (41, 'A adds a pot to B''s household', 'blocked by RLS', got, null);
 
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);

@@ -90,8 +90,15 @@ button:disabled{opacity:.6;cursor:default}
 .what{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
 .removed .name,.removed>button .money{text-decoration:line-through;color:#5F574B}
 #history-more{width:100%;margin-top:18px}
+/* ---- Manage pots ---- */
+#manage-pots h2{margin:24px 0 2px}
+#manage input:disabled,#manage select:disabled{background:#EFE9DA;color:#5F574B;border-color:#5F574B}
+#manage-list>button,.wide{width:100%}
+#manage-close{gap:18px}
+#manage-close p{margin:0;font-size:16px;line-height:1.5}
+.hint{font-size:13px;color:#5F574B;line-height:1.4}
 /* ---- Payday pour ---- */
-#pour input,#pour select,#spend input,#spend select{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
+#pour input,#pour select,#spend input,#spend select,#manage input,#manage select{height:50px;width:100%;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
 .facts,.share{display:flex;flex-direction:column;gap:10px;font-size:15px}
 .facts{border:1px solid var(--line);background:#fff;padding:14px;margin-bottom:22px}
 .share{padding:14px 0}
@@ -165,7 +172,7 @@ button:disabled{opacity:.6;cursor:default}
   <main class="body" style="border:0;justify-content:flex-start">
     <p id="pots-message" class="message" role="alert" hidden></p>
     <section id="glasses-section" hidden><h2>Your tower</h2><div id="glasses" class="glasses"></div></section>
-    <section id="drawers-section" hidden><h2>All pots</h2><div id="drawers"></div></section>
+    <section id="drawers-section" hidden><h2>All pots</h2><div id="drawers"></div><button id="open-manage" class="quiet add" type="button">Add or change pots</button></section>
   </main>
   <nav class="tabs" aria-label="Main">
     <button type="button" data-go="pots" aria-current="page">Pots</button>
@@ -264,7 +271,59 @@ button:disabled{opacity:.6;cursor:default}
   </nav>
 </div>
 
-<!-- Screen 6: menu -->
+<!-- Screen 6: manage pots -->
+<div id="manage" class="screen" hidden>
+  <header class="top">
+    <div class="bar">
+      <h1>Your pots</h1>
+      <button id="close-manage" class="icon" type="button" aria-label="Back to pots"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="#E3BE62" stroke-width="2" stroke-linecap="round"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+    </div>
+    <div class="total" style="margin-top:12px"><span>All monthly amounts</span><b id="manage-total" class="money" style="font-size:24px"></b></div>
+  </header>
+  <main class="body" style="border:0;justify-content:flex-start">
+    <p id="manage-message" class="message" role="alert" hidden></p>
+
+    <section id="manage-list">
+      <button id="add-pot" type="button">Add a pot</button>
+      <div id="manage-pots"></div>
+    </section>
+
+    <section id="manage-form" hidden>
+      <h2 id="pot-title"></h2>
+      <form id="pot-form">
+        <div class="field"><label for="pot-name">Name</label>
+          <input id="pot-name" maxlength="60" autocomplete="off" required></div>
+        <div class="field"><label for="pot-drawer">Drawer</label>
+          <select id="pot-drawer" required></select></div>
+        <div class="field" id="new-drawer-field" hidden><label for="new-drawer">New drawer's name</label>
+          <input id="new-drawer" maxlength="60" autocomplete="off"></div>
+        <div class="field"><label for="pot-need">Monthly amount</label>
+          <input id="pot-need" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+          <span class="hint">Used from your next pour. Leave empty for none.</span></div>
+        <div class="field"><label for="pot-band">Priority</label>
+          <select id="pot-band"><option value="Must">Must: fills first</option><option value="Dated">Dated: has a deadline</option><option value="Should">Should</option><option value="Lifestyle">Lifestyle</option><option value="Wish">Wish: fills last</option></select></div>
+        <div class="field"><label for="pot-cap">Stop filling at (optional)</label>
+          <input id="pot-cap" type="number" inputmode="decimal" min="0" step="0.01" placeholder="No limit"></div>
+        <div class="field" id="held-field"><label for="pot-held">Where the money sits</label>
+          <select id="pot-held"><option value="savings">Revolut savings</option><option value="liquid">Day-to-day, not tracked here</option><option value="outside">Bill paid elsewhere</option></select></div>
+        <div class="buttons"><button id="save-pot" type="submit">Save</button>
+          <button id="pot-back" class="quiet" type="button">Cancel</button></div>
+        <button id="close-pot" class="quiet wide" type="button">Close this pot</button>
+      </form>
+    </section>
+
+    <form id="manage-close" hidden>
+      <h2 id="close-title"></h2>
+      <p id="close-text"></p>
+      <div class="field" id="move-field"><label for="move-to">Pot</label>
+        <select id="move-to"></select></div>
+      <div class="buttons"><button id="close-yes" type="submit">Close pot</button>
+        <button id="close-no" class="quiet" type="button">Keep it</button></div>
+    </form>
+  </main>
+</div>
+
+<!-- Screen 7: menu -->
 <div id="menu" class="screen" hidden>
   <div class="bar">
     <h1>Menu</h1>
@@ -292,6 +351,7 @@ button:disabled{opacity:.6;cursor:default}
 <script src="pour.js"></script>
 <script src="spend.js"></script>
 <script src="history.js"></script>
+<script src="manage.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
