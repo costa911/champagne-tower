@@ -141,6 +141,7 @@
   async function pour() {
     const expected = {};
     for (const r of plan.rows) if (Number(r.gets) > 0) expected[r.pot_id] = Number(r.gets);
+    const household = plan.household;
     const { error } = await db.rpc("pour_payday", {
       p_household_id: plan.household, p_amount: plan.amount, p_received_on: plan.received,
       p_month: plan.month, p_key: plan.key, p_expected: expected, p_note: plan.note
@@ -156,7 +157,14 @@
     const tower = document.querySelector("#login-screen .brand svg").cloneNode(true);
     $("done-tower").replaceChildren(tower);
     $("done-title").textContent = monthName(plan.month) + " is poured";
-    $("done-move").textContent = eur(sum(plan.rows.filter((r) => r.held_in === "savings")));
+    const toSavings = sum(plan.rows.filter((r) => r.held_in === "savings"));
+    const bank = await db.from("households").select("transfer_limit").eq("id", household).single();
+    const trips = window.Transfers.trips(toSavings, bank.data && bank.data.transfer_limit);
+    $("done-move").textContent = eur(toSavings);
+    $("done-trips").textContent = trips.length > 1
+      ? "That's " + trips.length + " transfers: " + trips.map(eur).join(" + ") + ". Confirm each one as you make it."
+      : "Confirm it here once you've made the transfer.";
+    $("done-transfers").hidden = !toSavings;
     plan = null;
     step("done");
   }
@@ -192,7 +200,7 @@
     plan = null;
     $("pour-form").reset();
     for (const id of ["preview-facts", "preview-shares", "done-tower"]) $(id).replaceChildren();
-    $("done-move").textContent = $("preview-again").textContent = "";
+    $("done-move").textContent = $("done-trips").textContent = $("preview-again").textContent = "";
     message("");
   }
 

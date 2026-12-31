@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 46 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 57 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -35,6 +35,7 @@ declare
     spend_b uuid := gen_random_uuid();
     before  numeric;
     pot_c   uuid;
+    move_a  uuid;
     n       int;
     got     text;
     failed  text;
@@ -417,6 +418,87 @@ begin
     end;
     insert into test_results values (45, 'A sends interest to B''s pot', 'blocked by rule', got, null);
 
+    -- 47-49: CONTROL. A pours 30, confirms 20 of it (twice, same tap), then undoes it.
+    begin
+        select jsonb_object_agg(v.pot_id, v.gets) into plan
+        from public.preview_pour(house_a, 30, date '2000-03-01') v where v.gets > 0;
+        select to_move into before from public.savings_status where household_id = house_a;
+        perform public.pour_payday(house_a, 30, current_date, date '2000-03-01', gen_random_uuid()::text, plan);
+        select to_move - before into got from public.savings_status where household_id = house_a;
+        insert into test_results values (47, 'A''s pour is waiting to be moved', '30.00', got, null);
+        select to_move into before from public.savings_status where household_id = house_a;
+        move_a := public.confirm_transfer(house_a, 20, current_date, 'test-' || house_a);
+        move_a := public.confirm_transfer(house_a, 20, current_date, 'test-' || house_a);
+        select before - to_move into got from public.savings_status where household_id = house_a;
+        insert into test_results values (48, 'A confirms 20, counted once', '20.00', got, null);
+        perform public.undo_transfer(move_a);
+        perform public.undo_transfer(move_a);
+        select before - to_move into got from public.savings_status where household_id = house_a;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (49, 'A undoes it once', '0.00', got, null);
+
+    -- 50: SPY on transfers, account totals and interest.
+    select (select count(*) from public.bank_transfers where household_id <> house_a)
+         + (select count(*) from public.savings_status where household_id <> house_a)
+         + (select count(*) from public.interest_by_day where household_id <> house_a) into n;
+    insert into test_results values (50, 'A sees no other transfers or interest', '0', n::text, null);
+
+    -- 51: ATTACK. A confirms a transfer for B.
+    begin
+        perform public.confirm_transfer(house_b, 5, current_date, gen_random_uuid()::text);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%Household not found%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (51, 'A confirms B''s transfer', 'blocked', got, null);
+
+    -- 52: ATTACK. Skip the function and write B's transfer directly.
+    begin
+        insert into public.bank_transfers (household_id, amount, moved_on, idempotency_key, created_by)
+        values (house_b, 5, current_date, gen_random_uuid()::text, user_a);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%row-level security%' then 'blocked by RLS' else sqlerrm end;
+    end;
+    insert into test_results values (52, 'A writes a transfer for B', 'blocked by RLS', got, null);
+
+    -- 53: ATTACK. A changes B's limit. RLS hides the row.
+    begin
+        update public.households set transfer_limit = 1 where id = house_b;
+        get diagnostics n = row_count;
+        got := n || ' changed';
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (53, 'A edits B''s transfer limit', '0 changed', got, null);
+
+    -- 54: ONLY the limit can be edited, not the rest of the household.
+    begin
+        update public.households set name = 'Hacked' where id = house_a;
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
+    end;
+    insert into test_results values (54, 'A renames the household', 'blocked by grants', got, null);
+
+    -- 55: CONTROL. A moves 3 between own pots.
+    begin
+        select balance into before from public.pot_balances where pot_id = pot_c;
+        perform public.move_money(house_a, pot_a, pot_c, 3, current_date, gen_random_uuid()::text);
+        select balance - before into got from public.pot_balances where pot_id = pot_c;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (55, 'A moves 3 between own pots', '3.00', got, null);
+
+    -- 56: ATTACK. A pulls money out of B's pot.
+    begin
+        perform public.move_money(house_a, pot_b, pot_a, 1, current_date, gen_random_uuid()::text);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%open savings pots%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (56, 'A moves money out of B''s pot', 'blocked', got, null);
+
     -- 9: STRANGER (last, because it logs A out). Not logged in at all.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
@@ -454,6 +536,15 @@ begin
         got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
     end;
     insert into test_results values (46, 'Stranger adds interest', 'blocked by grants', got, null);
+
+    -- 57: STRANGER confirms a transfer.
+    begin
+        perform public.confirm_transfer(house_a, 1, current_date, gen_random_uuid()::text);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
+    end;
+    insert into test_results values (57, 'Stranger confirms a transfer', 'blocked by grants', got, null);
 
     -- BACK TO ADMIN, then mark the results
     perform set_config('role', 'none', true);

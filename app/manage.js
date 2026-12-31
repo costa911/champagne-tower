@@ -1,4 +1,4 @@
-// Champagne Tower: add, change and close pots.
+// Champagne Tower: add, change and close pots, and move money between them.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -22,7 +22,7 @@
     if (text) window.scrollTo(0, 0);
   }
   function step(name) {
-    for (const s of ["list", "form", "close"]) $("manage-" + s).hidden = s !== name;
+    for (const s of ["list", "form", "close", "move"]) $("manage-" + s).hidden = s !== name;
     window.scrollTo(0, 0);
   }
 
@@ -30,6 +30,7 @@
     console.error(error);
     const m = error.message || "";
     if (m === "NAME_TAKEN") return "Another pot already has that name. Choose a different one.";
+    if (m === "NOT_ENOUGH") return "That pot doesn't hold that much. Choose a smaller amount.";
     if (m === "POT_NOT_EMPTY") return "This pot isn't empty, so it can't move there. Change the drawer back, or empty the pot first.";
     if (m.includes("has to stay open")) return m;
     return "Couldn't save. Check your internet and try again.";
@@ -152,6 +153,50 @@
     await open(db);
   }
 
+  // ---- Move money between pots --------------------------------------------
+  let moveKey = ""; // made once per form, so a double tap can't move it twice
+  let places = new Map(); // pot id -> { name, balance }; a shared drawer counts as one place
+
+  function openMove() {
+    message("");
+    moveKey = crypto.randomUUID();
+    $("manage-move").reset();
+    places = new Map();
+    for (const p of pots.filter((x) => x.heldIn === "savings")) {
+      if (!p.shared) places.set(p.id, { name: p.name, balance: p.balance });
+      else if (p.fund) {
+        const all = pots.filter((x) => x.heldIn === "savings" && x.drawer === p.drawer);
+        places.set(p.id, { name: p.drawer, balance: Math.round(all.reduce((t, x) => t + x.balance, 0) * 100) / 100 });
+      }
+    }
+    const sorted = [...places].sort((a, b) => a[1].name.localeCompare(b[1].name));
+    for (const id of ["move-from", "move-into"]) {
+      $(id).replaceChildren(new Option("Choose a pot", ""), ...sorted.map(([pot, x]) => new Option(x.name + " (" + eur(x.balance) + ")", pot)));
+    }
+    showMove();
+    step("move");
+  }
+
+  function showMove() {
+    const from = places.get($("move-from").value), to = places.get($("move-into").value);
+    const amount = Number($("move-amount").value);
+    const change = (x, by) => x.name + ": " + eur(x.balance) + " → " + eur(Math.round((x.balance + by) * 100) / 100);
+    $("move-after").replaceChildren(...(from && to && from !== to && amount > 0
+      ? [change(from, -amount), document.createElement("br"), change(to, amount)] : []));
+  }
+
+  async function moveMoney() {
+    if ($("move-from").value === $("move-into").value) { message("Choose two different pots."); return; }
+    const d = new Date(), pad = (n) => String(n).padStart(2, "0");
+    const { error } = await db.rpc("move_money", {
+      p_household_id: home, p_from: $("move-from").value, p_to: $("move-into").value,
+      p_amount: Math.round(Number($("move-amount").value) * 100) / 100,
+      p_date: d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()), p_key: moveKey
+    });
+    if (error) throw error;
+    await open(db);
+  }
+
   async function busy(button, label, work) {
     const text = button.textContent;
     message("");
@@ -163,6 +208,10 @@
   }
 
   $("add-pot").addEventListener("click", () => form(null));
+  $("open-move").addEventListener("click", openMove);
+  $("move-no").addEventListener("click", () => { message(""); step("list"); });
+  for (const id of ["move-from", "move-into", "move-amount"]) $(id).addEventListener("input", showMove);
+  $("manage-move").addEventListener("submit", (event) => { event.preventDefault(); busy($("move-yes"), "Moving…", moveMoney); });
   $("pot-drawer").addEventListener("change", showNewDrawer);
   $("pot-form").addEventListener("submit", (event) => { event.preventDefault(); busy($("save-pot"), "Saving…", savePot); });
   $("pot-back").addEventListener("click", () => { message(""); step("list"); });
@@ -175,7 +224,9 @@
     $("pot-form").reset();
     $("manage-pots").replaceChildren();
     for (const id of ["manage-total", "pot-title", "close-title", "close-text"]) $(id).textContent = "";
-    $("move-to").replaceChildren();
+    for (const id of ["move-to", "move-from", "move-into", "move-after"]) $(id).replaceChildren();
+    places = new Map();
+    $("manage-move").reset();
     message("");
   }
 

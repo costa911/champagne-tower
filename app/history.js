@@ -68,13 +68,14 @@
     const facts = [day(r.happened_on, { day: "numeric", month: "short" })];
     if (r.kind === "interest") facts.push(r.note);
     if (r.kind === "income") facts.push("income");
+    if (r.kind === "move") facts.push("moved between pots");
     if (r.shop_name) facts.push(r.shop_name);
     if (r.removed_at) facts.push("removed");
     else if (r.changed) facts.push("changed");
 
     const button = tap("", "", () => { openId = open ? null : r.id; asking = null; draw(); });
     button.append(el("span", "what", el("span", "name", title), el("span", "small", facts.join(" · "))),
-      el("span", "money", (r.kind === "spend" ? "−" : "+") + eur(r.amount)));
+      el("span", "money", ({ spend: "−", move: "" }[r.kind] ?? "+") + eur(r.amount)));
     button.setAttribute("aria-expanded", String(open));
     const block = el("div", "drawer entry" + (r.removed_at ? " removed" : ""), button);
     if (open) block.append(asking === r.id ? question(r) : details(r));
@@ -88,7 +89,7 @@
       inside.append(el("div", "row sum", el("span", "", label), el("span", "money", eur(total))));
       for (const p of pots) inside.append(el("div", "row sub", el("span", "", p.pot), el("span", "money", eur(p.amount))));
     };
-    group("To move into savings", r.to_savings || 0, []);
+    group("Into savings", r.to_savings || 0, []);
     for (const [where, label] of [["liquid", "Day-to-day"], ["outside", "Bills and investing"]]) {
       const pots = kept.filter((p) => p.held_in === where);
       if (pots.length) group(label, pots.reduce((t, p) => t + Math.round(p.amount * 100), 0) / 100, pots);
@@ -103,7 +104,8 @@
     if (r.kind === "pour") split(r, inside);
     if (r.kind !== "interest") add("Note", r.note);
     add("Logged by", r.who);
-    if (!r.removed_at && r.kind !== "interest") {
+    if (r.kind === "move") inside.append(el("p", "small", "To reverse it, move the money back from \"Add or change pots\"."));
+    if (!r.removed_at && r.kind !== "interest" && r.kind !== "move") {
       inside.append(el("div", "buttons",
         tap("Change", "", () => {
           if (r.kind !== "pour") go.changeSpend(r);
@@ -120,7 +122,7 @@
     const text = r.kind === "spend" ? eur(r.amount) + " goes back into " + r.pot_name + "."
       : r.kind === "income" ? eur(r.amount) + " comes back out of " + r.pot_name + "."
       : "All of this pour comes back out of your pots" + (again ? ", and you can enter it again." : ".") +
-        " If you've already moved " + eur(r.to_savings || 0) + " into savings, remember that when you adjust.";
+        " Bank transfers you've confirmed stay confirmed.";
     const yes = tap(again ? "Re-enter it" : "Yes, remove", "", async () => {
       const label = yes.textContent;
       yes.disabled = true;

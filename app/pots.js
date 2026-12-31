@@ -121,7 +121,7 @@
   function potRow(p) {
     const name = el("span", "", p.name);
     const notes = [];
-    if (p.target) notes.push("target " + short(p.target));
+    if (p.target) notes.push(percent(p) + "% of " + short(p.target));
     if (p.cap) notes.push("stops at " + short(p.cap));
     if (notes.length) name.append(" ", el("span", "small", notes.join(", ")));
     return el("div", "row", name, el("span", "money", eur(p.balance)));
@@ -227,8 +227,19 @@
     return block;
   }
 
-  function draw(db, drawers) {
-    $("total").textContent = eur(sum(drawers, (d) => d.balance));
+  // While transfers are pending, lead with what the bank shows, so the two always match.
+  function drawTotal(total, toMove) {
+    const waiting = toMove !== 0;
+    $("total-label").textContent = waiting ? "In savings now" : "In all pots";
+    $("total").textContent = eur(Math.round((total - toMove) * 100) / 100);
+    $("go-transfers").hidden = !waiting;
+    $("go-transfers").replaceChildren(...(!waiting ? [] : [
+      el("b", "", toMove > 0 ? eur(toMove) + " still to move" : eur(-toMove) + " moved too much"),
+      el("span", "small", (toMove > 0 ? "Your pots add up to " + eur(total) + " once it's there. " : "") + "Tap to confirm a transfer.")]));
+  }
+
+  function draw(db, drawers, toMove) {
+    drawTotal(sum(drawers, (d) => d.balance), toMove);
 
     const redraw = (focusOn) => {
       const blocks = drawers.map((d) => drawerBlock(db, d, redraw));
@@ -255,6 +266,9 @@
     openDrawer = null;
     editing = false;
     $("total").textContent = "…";
+    $("total-label").textContent = "In all pots";
+    $("go-transfers").hidden = true;
+    $("go-transfers").replaceChildren();
     $("glasses").replaceChildren();
     $("drawers").replaceChildren();
     $("glasses-section").hidden = $("drawers-section").hidden = true;
@@ -266,11 +280,11 @@
     const mine = (latest += 1);
     try {
       await window.Interest.add(db); // fill in any missing days first
-      const [drawers, month] = await Promise.all([fetchDrawers(db), budgetMonth(db)]);
+      const [drawers, month, bank] = await Promise.all([fetchDrawers(db), budgetMonth(db), window.Transfers.status(db)]);
       if (mine !== latest) return;
       document.querySelectorAll("[data-month]").forEach((e) => { e.textContent = month; });
       message(drawers.length ? "" : "No pots yet for this login.");
-      draw(db, drawers);
+      draw(db, drawers, bank.toMove);
     } catch (error) {
       if (mine !== latest) return;
       console.error(error);
