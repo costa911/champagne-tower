@@ -3,7 +3,7 @@
 -- Proves household A cannot see or touch household B's money.
 --
 -- HOW TO RUN: paste the whole file into the Supabase SQL Editor, click Run.
--- PASS = a table of 57 rows, all PASS.   FAIL = a red error naming the test.
+-- PASS = a table of 61 rows, all PASS.   FAIL = a red error naming the test.
 --
 -- SAFE TO RE-RUN: everything happens between BEGIN and ROLLBACK, so the
 -- fake users, households, drawers, pots, shops and spends are never saved.
@@ -60,7 +60,8 @@ begin
 
     insert into public.entries (id, household_id, pot_id, entry_type, amount,
                                 effective_date, idempotency_key, created_by) values
-        (spend_b, house_b, pot_b, 'spend', -5, current_date, gen_random_uuid()::text, user_b);
+        (spend_b, house_b, pot_b, 'spend', -5, current_date, gen_random_uuid()::text, user_b),
+        (gen_random_uuid(), house_b, pot_b, 'interest', 2, date '2000-01-05', gen_random_uuid()::text, user_b);
 
     -- BECOME TESTER A
     perform set_config('request.jwt.claims',
@@ -399,6 +400,30 @@ begin
     end;
     insert into test_results values (43, 'Same day is not added twice', '0', got, null);
 
+    -- 58-59: CONTROL. The bank paid 0.90, not 1.00: correct it (twice), then put it back.
+    begin
+        select balance into before from public.pot_balances where pot_id = pot_a;
+        perform public.set_day_interest(house_a, current_date + 1, 0.90);
+        perform public.set_day_interest(house_a, current_date + 1, 0.90);
+        select i.interest || ', pot ' || (b.balance - before) into got
+        from public.interest_by_day i, public.pot_balances b
+        where i.household_id = house_a and i.day = current_date + 1 and b.pot_id = pot_a;
+        insert into test_results values (58, 'A corrects a day to 0.90', '0.90, pot -0.10', got, null);
+        perform public.set_day_interest(house_a, current_date + 1, 1.00);
+        select balance - before into got from public.pot_balances where pot_id = pot_a;
+    exception when others then got := sqlerrm;
+    end;
+    insert into test_results values (59, 'A puts it back', '0.00', got, null);
+
+    -- 60: ATTACK. A corrects B's interest. A can't see it, so it stops.
+    begin
+        perform public.set_day_interest(house_b, date '2000-01-05', 0);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like '%No interest on that day%' then 'blocked' else sqlerrm end;
+    end;
+    insert into test_results values (60, 'A corrects B''s interest', 'blocked', got, null);
+
     -- 44: ATTACK. A sets B's rate.
     begin
         perform public.set_interest(house_b, 5, pot_b, current_date + 1);
@@ -545,6 +570,15 @@ begin
         got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
     end;
     insert into test_results values (57, 'Stranger confirms a transfer', 'blocked by grants', got, null);
+
+    -- 61: STRANGER corrects interest.
+    begin
+        perform public.set_day_interest(house_a, current_date + 1, 0);
+        got := 'allowed';
+    exception when others then
+        got := case when sqlerrm like 'permission denied%' then 'blocked by grants' else sqlerrm end;
+    end;
+    insert into test_results values (61, 'Stranger corrects interest', 'blocked by grants', got, null);
 
     -- BACK TO ADMIN, then mark the results
     perform set_config('role', 'none', true);

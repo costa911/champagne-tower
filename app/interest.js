@@ -39,6 +39,7 @@
   let days = [];   // oldest first: { day, interest, rate, balance }
   let range = 30;  // days on the chart; 0 = all
   let more = false;
+  let editing = null; // the day being corrected
 
   function el(tag, className, ...children) {
     const e = document.createElement(tag);
@@ -53,13 +54,13 @@
   async function loadReport() {
     const all = [];
     for (let from = 0; ; from += 1000) { // the API returns 1,000 rows at most
-      const { data, error } = await db.from("interest_by_day").select("day, interest, annual_rate, balance")
+      const { data, error } = await db.from("interest_by_day").select("day, interest, annual_rate, balance, worked_out")
         .order("day", { ascending: false }).range(from, from + 999);
       if (error) throw error;
       all.push(...data);
       if (data.length < 1000) break;
     }
-    days = all.reverse().map((r) => ({ day: r.day, interest: Number(r.interest),
+    days = all.reverse().map((r) => ({ day: r.day, interest: Number(r.interest), worked: Number(r.worked_out),
       rate: r.annual_rate == null ? null : Number(r.annual_rate), balance: r.balance == null ? null : Number(r.balance) }));
     drawReport();
   }
@@ -81,11 +82,76 @@
     drawChart(shown);
 
     const newest = shown.slice().reverse(), rows = more ? newest : newest.slice(0, 14);
-    $("report-rows").replaceChildren(...rows.map((d) => el("tr", "", el("td", "", brief(d.day)),
-      el("td", "money", d.balance == null ? "–" : eur(d.balance)), el("td", "money", d.rate == null ? "–" : d.rate + "%"),
-      el("td", "money", eur(d.interest)))));
+    $("report-rows").replaceChildren(...rows.flatMap((d) => {
+      const change = el("button", "link", "Edit");
+      change.type = "button";
+      change.setAttribute("aria-label", "Edit interest for " + day(d.day));
+      change.setAttribute("aria-expanded", String(editing === d.day));
+      change.addEventListener("click", () => {
+        editing = editing === d.day ? null : d.day;
+        drawReport();
+        if (editing) $("day-amount").select();
+      });
+      const row = el("tr", "", el("td", "", brief(d.day)),
+        el("td", "money", d.balance == null ? "–" : eur(d.balance)), el("td", "money", d.rate == null ? "–" : d.rate + "%"),
+        el("td", "money", eur(d.interest), ...(d.interest === d.worked ? [] : [el("span", "small edited", "edited")])),
+        el("td", "", change));
+      return editing === d.day ? [row, editRow(d)] : [row];
+    }));
     $("report-more").hidden = newest.length <= 14;
     $("report-more").textContent = more ? "Show fewer days" : "Show all " + newest.length + " days";
+  }
+
+  // Type what the bank really paid. The app's own figure is kept in the log.
+  function editRow(d) {
+    const input = el("input");
+    input.id = "day-amount";
+    input.type = "number"; input.inputMode = "decimal"; input.min = "0"; input.step = "0.01"; input.required = true;
+    input.value = d.interest.toFixed(2);
+    const label = el("label", "", "What Revolut paid on " + brief(d.day));
+    label.htmlFor = input.id;
+    const hint = el("span", "hint");
+    const showRate = () => {
+      hint.textContent = "The app worked out " + eur(d.worked) + "." + (d.balance > 0 && input.value !== ""
+        ? " This amount means a rate of " + (Number(input.value) * 36500 / d.balance).toFixed(3) + "%." : "");
+    };
+    input.addEventListener("input", showRate);
+    showRate();
+
+    const saveIt = el("button", "", "Save");
+    const cancel = el("button", "quiet", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { editing = null; drawReport(); });
+    const form = el("form", "", el("div", "field", label, input, hint), el("div", "buttons", saveIt, cancel));
+    const send = async (amount) => {
+      message("");
+      form.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      try {
+        const { error } = await db.rpc("set_day_interest", { p_household_id: home, p_day: d.day, p_amount: amount });
+        if (error) throw error;
+        editing = null;
+        await loadReport();
+        total = (await window.Transfers.status(db)).inAccount;
+        showEstimate();
+      } catch (error) {
+        console.error(error);
+        form.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+        message(error.message === "POT_CLOSED"
+          ? "That day's interest went into a pot that's now closed. Open the pot again to change it."
+          : "Couldn't confirm the change. Try again: it can't be counted twice.");
+        window.scrollTo(0, 0);
+      }
+    };
+    form.addEventListener("submit", (event) => { event.preventDefault(); send(Math.round(Number(input.value) * 100) / 100); });
+    if (d.interest !== d.worked) {
+      const back = el("button", "link", "Go back to the app's " + eur(d.worked));
+      back.type = "button";
+      back.addEventListener("click", () => send(d.worked));
+      form.append(back);
+    }
+    const cell = el("td", "edit-day", form);
+    cell.colSpan = 5;
+    return el("tr", "", cell);
   }
 
   // One line: interest per day. Numbers and dates only, so safe as HTML.
@@ -136,7 +202,7 @@
   }
 
   document.querySelectorAll("#report-range button").forEach((b) => b.addEventListener("click", () => {
-    range = Number(b.dataset.days); more = false; drawReport();
+    range = Number(b.dataset.days); more = false; editing = null; drawReport();
   }));
   $("report-more").addEventListener("click", () => { more = !more; drawReport(); });
 
@@ -146,7 +212,7 @@
     $("interest-form").reset();
     $("interest-now").textContent = $("interest-estimate").textContent = "";
     $("interest-save").disabled = true;
-    range = 30; more = false; days = [];
+    range = 30; more = false; editing = null; days = [];
     $("report").hidden = $("report-empty").hidden = true;
     try {
       await add(db);
@@ -211,7 +277,7 @@
   });
 
   function clear() {
-    home = null; total = 0; days = [];
+    home = null; total = 0; days = []; editing = null;
     for (const id of ["report-tiles", "report-chart", "report-rows"]) $(id).replaceChildren();
     $("report-read").textContent = "";
     $("report").hidden = true;
